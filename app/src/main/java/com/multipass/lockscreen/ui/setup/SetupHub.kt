@@ -54,7 +54,7 @@ fun SetupHub(
     onLockNow: () -> Unit,
     onPreviewLock: () -> Unit,
 ) {
-    val tabs = listOf("Stages", "Passwords", "Voice", "Questions", "Look")
+    val tabs = listOf("Stages", "Passwords", "Voice", "Questions", "Look", "Help")
     var selected by remember { mutableIntStateOf(0) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -85,6 +85,7 @@ fun SetupHub(
                 2 -> VoiceTab(voiceVault, snackbar, scope)
                 3 -> QuestionsTab(questionVault, snackbar, scope)
                 4 -> LookTab(wallpapers, greeting, prefs, snackbar, scope)
+                5 -> HelpTab()
             }
         }
     }
@@ -637,4 +638,83 @@ private fun iconFor(type: StageType) = when (type) {
     StageType.VOICE -> Icons.Default.Mic
     StageType.QUESTION -> Icons.Default.HelpOutline
     StageType.BIOMETRIC -> Icons.Default.Fingerprint
+}
+
+
+// ────────────────────────────── Help / phone App Lock ──────────────────────────────
+
+/**
+ * Explains that MultiPass is an in-app lock, and how to use Tecno/HiOS App Lock
+ * so sensitive apps are protected when the phone is unlocked.
+ */
+@Composable
+private fun HelpTab() {
+    val context = LocalContext.current
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("How MultiPass works", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(
+            "MultiPass locks inside this app only. It cannot replace your phone’s system lock screen " +
+                "(Android does not allow normal apps to do that).",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Text(
+            "Recommended setup on Tecno Spark (HiOS):",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+        Text(
+            "1. Keep a normal lock screen (PIN / pattern / fingerprint) for the whole phone.\n" +
+                "2. Turn on HiOS App Lock for apps you care about (Gallery, WhatsApp, MultiPass, …).\n" +
+                "3. Use MultiPass as the multi-stage vault when you open this app.",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Text("Find App Lock on Tecno Spark 30C", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(
+            "Path A (most Spark 30 / 30C phones):\n" +
+                "   Settings → Password & security → App Lock\n\n" +
+                "Path B (some HiOS builds):\n" +
+                "   Settings → Privacy → App Lock\n\n" +
+                "Path C (if Settings is hard to navigate):\n" +
+                "   Open the Phone Master app → Privacy protection → App Lock\n\n" +
+                "Then:\n" +
+                "• Set an App Lock pattern or PIN (first time)\n" +
+                "• Toggle ON the apps you want protected\n" +
+                "• Optional: gear icon → hide notification content for locked apps",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Text(
+            "Tip: use the Settings search bar and type “App Lock” — HiOS usually jumps straight to it.",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        FilledTonalButton(
+            onClick = {
+                // Best-effort: open system Settings; OEM App Lock screens are not a public API.
+                val intents = listOf(
+                    android.content.Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS),
+                    android.content.Intent(android.provider.Settings.ACTION_SETTINGS),
+                )
+                for (intent in intents) {
+                    try {
+                        context.startActivity(intent)
+                        break
+                    } catch (_: Exception) { /* try next */ }
+                }
+            },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("Open system Settings")
+        }
+        Text(
+            "If you still cannot find App Lock, search Settings for “App Lock” or “Privacy password”. " +
+                "On a few regional builds the feature is named “Privacy password” instead.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
 }
