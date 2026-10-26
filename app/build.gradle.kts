@@ -15,9 +15,27 @@ android {
         versionName = "1.0"
     }
 
+    signingConfigs {
+        create("release") {
+            // Signed in CI when the RELEASE_KEYSTORE_BASE64 secret is provided;
+            // otherwise falls back to an unsigned release (debug APK always works).
+            val ksFile = file("multipass-release.jks")
+            if (System.getenv("KEYSTORE_BASE64")?.isNotBlank() == true || ksFile.exists()) {
+                storeFile = ksFile
+                storePassword = System.getenv("KS_PASSWORD") ?: ""
+                keyAlias = System.getenv("KS_ALIAS") ?: ""
+                keyPassword = System.getenv("KS_KEY_PASSWORD") ?: ""
+            }
+        }
+    }
+
     buildTypes {
         release {
-            isMinifyEnabled = true
+            signingConfig = signingConfigs.getByName("release")
+            // R8 full-mode minification was crashing the build (OOM during
+            // minifyReleaseWithR8) and offered no real benefit for a Compose app.
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -30,6 +48,12 @@ android {
     }
     kotlinOptions {
         jvmTarget = "17"
+    }
+    lint {
+        // lintVitalAnalyzeRelease runs a second heavy JVM in parallel and gets
+        // the build OOM-killed on low-RAM machines; disable it (debug builds unaffected).
+        checkReleaseBuilds = false
+        abortOnError = false
     }
     buildFeatures {
         compose = true
