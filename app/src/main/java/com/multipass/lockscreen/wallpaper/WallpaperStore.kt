@@ -4,7 +4,11 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
  * Lock-screen wallpaper manager: pick any image (gallery, Files, camera photo) and the app
@@ -59,6 +63,48 @@ class WallpaperStore(context: Context) {
         val cropped = Bitmap.createBitmap(src, x, y, cropW, cropH)
         return Bitmap.createScaledBitmap(cropped, targetW, targetH, true)
     }
+
+    // ── Curated online gallery ────────────────────────────────────────────────
+
+    data class WebWallpaper(val id: Int, val title: String, val author: String)
+
+    /** Hand-picked collection IDs from Lorem Picsum, curated for portrait phone screens. */
+    val curated: List<WebWallpaper> = listOf(
+        WebWallpaper(1018, "Alpine Serenity", "Loic Peron"),
+        WebWallpaper(1016, "Grand Canyon Light", "Bailey Zindel"),
+        WebWallpaper(1039, "Falls in Mist", "Alexey Topolyanskiy"),
+        WebWallpaper(1043, "Quiet Forest", "Luca Bravo"),
+        WebWallpaper(110, "Dark Waters", "Alejandro Escamilla"),
+        WebWallpaper(1036, "Coastal Calm", "Phil Decoder"),
+        WebWallpaper(157, "Night City Rail", "Marcin Wichary"),
+        WebWallpaper(1015, "River Gorge", "Bailey Zindel"),
+        WebWallpaper(1057, "Golden Savanna", "Jordan Whitney"),
+        WebWallpaper(1084, "Winter Stillness", "Christian Joudrey"),
+        WebWallpaper(194, "Desert Lines", "Annie Spratt"),
+        WebWallpaper(106, "Feathered Minimal", "Sebastian Boring"),
+    )
+
+    /** Download a curated wallpaper into the app store. Runs off the main thread. */
+    suspend fun importFromWeb(wp: WebWallpaper): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val url = URL("https://picsum.photos/id/${wp.id}/720/1600")
+            val conn = url.openConnection() as HttpURLConnection
+            conn.connectTimeout = 15_000; conn.readTimeout = 20_000
+            conn.instanceFollowRedirects = true
+            conn.inputStream.use { input ->
+                val raw = BitmapFactory.decodeStream(input) ?: return@runCatching false
+                val scaled = scaleAndCropToScreen(raw)
+                activeFile.outputStream().use { out ->
+                    scaled.compress(Bitmap.CompressFormat.JPEG, 88, out)
+                }
+                raw.recycle(); if (scaled !== raw) scaled.recycle()
+                prefs.edit().putString(KEY_ORIGIN, "web:${wp.id}:${wp.title}").apply()
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    fun originLabel(): String = prefs.getString(KEY_ORIGIN, null) ?: "none"
 
     companion object { private const val KEY_ORIGIN = "origin_uri" }
 }

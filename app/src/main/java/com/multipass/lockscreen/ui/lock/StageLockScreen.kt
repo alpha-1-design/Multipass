@@ -5,9 +5,35 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
+import com.multipass.lockscreen.personal.DailyQuotes
+import com.multipass.lockscreen.personal.GreetingStore
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,11 +88,13 @@ fun StageLockScreen(
     questionVault: QuestionVault,
     prefs: AppPrefs,
     wallpapers: WallpaperStore,
+    greeting: GreetingStore,
     plan: StagePlan,
     onUnlocked: () -> Unit,
     onCancelPreview: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val density = LocalDensity.current
     val throttle = remember { AttemptThrottle() }
     val recorder = remember { WordRecorder() }
     val intruder = remember { IntruderCamera(context) }
@@ -79,6 +107,8 @@ fun StageLockScreen(
     var visible by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<String?>(null) }
     var showError by remember { mutableStateOf(false) }
+    var shake by remember { mutableStateOf(false) }
+    var passed by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
     var lockoutRemaining by remember { mutableStateOf(throttle.remainingSeconds) }
 
@@ -95,6 +125,7 @@ fun StageLockScreen(
     fun passStage() {
         feedback = "✓"
         showError = false
+        passed = true
         input = ""
         if (stageIndex + 1 >= plan.size) {
             throttle.onSuccess()
@@ -106,6 +137,8 @@ fun StageLockScreen(
     }
 
     fun failStage(reason: String) {
+        shake = false
+        shake = true
         throttle.onFailure()
         lockoutRemaining = throttle.remainingSeconds
         showError = true
@@ -152,11 +185,10 @@ fun StageLockScreen(
                 .padding(horizontal = 28.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // ── Clock header: ultra clean ──
-            val timeText = rememberUpdatedTime()
-            Text(timeText.first, color = Color.White, fontSize = 58.sp, fontWeight = FontWeight.Light)
-            Text(timeText.second, color = Color.White.copy(alpha = 0.75f), fontSize = 15.sp)
-            Spacer(Modifier.height(28.dp))
+            // ── Personal morning hero: clock variants, greeting, quote, focus word ──
+            val now = rememberUpdatedClock()
+            HeroDisplay(greeting, now)
+            Spacer(Modifier.height(24.dp))
 
             // ── Stage dots (progress) ──
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -184,12 +216,53 @@ fun StageLockScreen(
 
             Spacer(Modifier.weight(1f))
 
-            // ── Glass card for the current stage ──
+            // ── Glass card for the current stage (crossfades between stages) ──
+            val shakeTransition = remember { Animatable(0f) }
+            LaunchedEffect(shake) {
+                if (shake) {
+                    shakeTransition.animateTo(
+                        0f,
+                        animationSpec = keyframes {
+                            durationMillis = 420
+                            0f at 0
+                            26f at 60 with LinearEasing
+                            -22f at 140 with LinearEasing
+                            16f at 220 with LinearEasing
+                            -10f at 300 with LinearEasing
+                            5f at 370 with LinearEasing
+                        }
+                    )
+                    showError = false
+                }
+            }
+            LaunchedEffect(shake) { if (shake) { delay(420); showError = false } }
+            val popScale by animateFloatAsState(
+                targetValue = if (passed) 1.03f else 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                label = "pop"
+            )
+            LaunchedEffect(passed) { if (passed) { delay(260); passed = false } }
+            AnimatedContent(
+                targetState = stageIndex,
+                transitionSpec = {
+                    slideInHorizontally(tween(320)) { it / 8 } + fadeIn(tween(240)) togetherWith
+                        slideOutHorizontally(tween(220)) { -it / 8 } + fadeOut(tween(160))
+                },
+                label = "stageCard"
+            ) { _ ->
             ElevatedCard(
                 shape = RoundedCornerShape(28.dp),
                 colors = CardDefaults.elevatedCardColors(containerColor = Color.White.copy(alpha = 0.14f)),
                 elevation = CardDefaults.elevatedCardElevation(defaultElevation = 0.dp),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .scale(popScale)
+                    .offset { IntOffset(with(density) { shakeTransition.value.dp.roundToPx() }, 0) }
+                    .border(
+                        width = if (showError) 1.4.dp else 0.dp,
+                        color = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
+                        shape = RoundedCornerShape(28.dp)
+                    )
             ) {
                 Column(
                     modifier = Modifier.padding(24.dp),
@@ -354,6 +427,8 @@ fun StageLockScreen(
                 }
             }
 
+            } // AnimatedContent
+
             Spacer(Modifier.weight(1f))
 
             if (onCancelPreview != null) {
@@ -401,14 +476,82 @@ private fun lockFieldColors(): TextFieldColors = TextFieldDefaults.colors(
     unfocusedLabelColor = Color.White.copy(alpha = 0.5f),
 )
 
+data class ClockInfo(val hour: Int, val minute: Int, val amPm: Boolean, val timeText: String, val dateText: String)
+
 @Composable
-private fun rememberUpdatedTime(): Pair<String, String> {
+private fun rememberUpdatedClock(): ClockInfo {
     var now by remember { mutableStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(10_000) } }
-    val d = java.util.Date(now)
-    val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(d)
-    val date = java.text.SimpleDateFormat("EEEE, d MMMM", java.util.Locale.getDefault()).format(d)
-    return time to date
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val cal = java.util.Calendar.getInstance().apply { timeInMillis = now }
+    val h = cal.get(java.util.Calendar.HOUR_OF_DAY)
+    val m = cal.get(java.util.Calendar.MINUTE)
+    val is24 = android.text.format.DateFormat.is24HourFormat(ctx)
+    val timeText = if (is24) String.format("%02d:%02d", h, m)
+        else String.format("%d:%02d %s", (h + 11) % 12 + 1, m, if (h < 12) "AM" else "PM")
+    val dateText = java.text.SimpleDateFormat("EEEE, d MMMM", java.util.Locale.getDefault())
+        .format(java.util.Date(now))
+    return ClockInfo(h, m, !is24, timeText, dateText)
+}
+
+@Composable
+private fun HeroDisplay(greeting: GreetingStore, now: ClockInfo) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+        when (greeting.clockStyle.value) {
+            "minimal" -> Text(
+                now.timeText, color = Color.White, fontSize = 34.sp,
+                fontWeight = FontWeight.Thin, letterSpacing = 6.sp
+            )
+            "big" -> Text(
+                now.timeText, color = Color.White, fontSize = 76.sp,
+                fontWeight = FontWeight.Bold
+            )
+            else -> Text(
+                now.timeText, color = Color.White, fontSize = 58.sp,
+                fontWeight = FontWeight.Light
+            )
+        }
+        Text(now.dateText, color = Color.White.copy(alpha = 0.75f), fontSize = 15.sp)
+        Spacer(Modifier.height(10.dp))
+        AnimatedContent(
+            targetState = greeting.name.value to greeting.greetingStyle.value,
+            transitionSpec = { fadeIn(tween(400)) togetherWith fadeOut(tween(200)) },
+            label = "greeting"
+        ) { _ ->
+            Text(
+                greeting.greetingFor(now.hour),
+                color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Medium
+            )
+        }
+        if (greeting.focusWord.value.isNotBlank()) {
+            Spacer(Modifier.height(10.dp))
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = Color.White.copy(alpha = 0.16f),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.35f))
+            ) {
+                Text(
+                    greeting.focusWord.value.uppercase(),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 2.5.sp
+                )
+            }
+        }
+        if (greeting.quoteEnabled.value) {
+            val (q, author) = remember(now.dateText) { DailyQuotes.ofToday() }
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "“$q”",
+                color = Color.White.copy(alpha = 0.85f), fontSize = 13.sp,
+                fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                maxLines = 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 18.dp)
+            )
+            Text("— $author", color = Color.White.copy(alpha = 0.5f), fontSize = 11.sp)
+        }
+    }
 }
 
 private fun scopeLaunch(block: suspend () -> Unit) {

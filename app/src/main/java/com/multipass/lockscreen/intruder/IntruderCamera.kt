@@ -35,7 +35,7 @@ class IntruderCamera(private val context: Context) {
         @Suppress("MissingPermission")
         manager.openCamera(camId, object : CameraDevice.StateCallback() {
             override fun onOpened(device: CameraDevice) {
-                startBurst(device, reason, paths) { list -> device.close(); onDone(list) }
+                startBurst(manager, device, reason, paths) { list -> device.close(); onDone(list) }
             }
             override fun onDisconnected(device: CameraDevice) { device.close(); onDone(paths) }
             override fun onError(device: CameraDevice, error: Int) {
@@ -45,10 +45,10 @@ class IntruderCamera(private val context: Context) {
     }
 
     private fun startBurst(
-        device: CameraDevice, reason: String, paths: MutableList<String>,
+        mgr: CameraManager, device: CameraDevice, reason: String, paths: MutableList<String>,
         done: (MutableList<String>) -> Unit
     ) {
-        val size = chooseSize(device.manager.getCameraCharacteristics(device.id))
+        val size = chooseSize(mgr.getCameraCharacteristics(device.id))
         val reader = ImageReader.newInstance(size.width, size.height,
             android.graphics.ImageFormat.JPEG, BURST_COUNT + 2)
 
@@ -70,7 +70,7 @@ class IntruderCamera(private val context: Context) {
             }
         }, mainHandler)
 
-        val template = device.createCaptureRequest(CameraDevice.TEMPLATE_STILL).apply {
+        val template = device.createCaptureRequest(android.hardware.camera2.CameraDevice.TEMPLATE_STILL).apply {
             addTarget(reader.surface)
             set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
         }

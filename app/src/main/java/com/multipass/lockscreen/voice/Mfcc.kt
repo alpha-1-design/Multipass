@@ -1,7 +1,9 @@
 package com.multipass.lockscreen.voice
 
 import kotlin.math.max
+import kotlin.math.ln
 import kotlin.math.log10
+import kotlin.math.pow
 
 /**
  * Minimal, dependency-free MFCC front-end (offline, works on Tecno Spark 30C / Android Go).
@@ -18,17 +20,17 @@ object Mfcc {
     fun melFilterbank(sampleRate: Int, fftSize: Int, numFilters: Int): Array<FloatArray> {
         val minHz = 50f
         val maxHz = sampleRate / 2f
-        fun hz2mel(hz: Float) = 2590f * log10(1.0 + hz / 700.0).toFloat()
-        fun mel2hz(mel: Float) = 700f * (10f.pow(mel / 2590f) - 1f)
+        fun hz2mel(hz: Float) = 2590f * log10(1.0 + hz.toDouble() / 700.0).toFloat()
+        fun mel2hz(mel: Float) = 700f * (10.0.pow((mel / 2590f).toDouble()) - 1.0).toFloat()
         val melMin = hz2mel(minHz); val melMax = hz2mel(maxHz)
         val points = IntArray(numFilters + 2) { i ->
-            (mel2hz(melMin + (melMax - melMin) * i / (numFilters + 1)) * fftSize / sampleRate).toInt()
+            (mel2hz(melMin + (melMax - melMin) * i.toFloat() / (numFilters + 1)).toDouble() * fftSize / sampleRate).toInt()
         }
         return Array(numFilters) { m ->
             FloatArray(fftSize / 2 + 1).apply {
                 val lo = points[m]; val c = points[m + 1]; val hi = points[m + 2]
                 for (k in indices) {
-                    val f = k * sampleRate / fftSize
+                    val f = k * sampleRate / fftSize.toFloat()
                     this[k] = when {
                         f in lo.toFloat()..c.toFloat() && c > lo -> (f - lo) / (c - lo)
                         f in c.toFloat()..hi.toFloat() && hi > c -> (hi - f) / (hi - c)

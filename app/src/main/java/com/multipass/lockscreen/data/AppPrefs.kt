@@ -33,12 +33,40 @@ class AppPrefs(context: Context) {
         get() = prefs.getBoolean(KEY_LOCKED, true)
         set(v) = prefs.edit().putBoolean(KEY_LOCKED, v).apply()
 
+    // ── Personalization (lock-screen morning display) ─────────────────────────
+    var ownerName: String
+        get() = prefs.getString(KEY_OWNER_NAME, "") ?: ""
+        set(v) = prefs.edit().putString(KEY_OWNER_NAME, v).apply()
+
+    var quoteEnabled: Boolean
+        get() = prefs.getBoolean(KEY_QUOTE_ON, true)
+        set(v) = prefs.edit().putBoolean(KEY_QUOTE_ON, v).apply()
+
+    var focusWord: String
+        get() = prefs.getString(KEY_FOCUS_WORD, "") ?: ""
+        set(v) = prefs.edit().putString(KEY_FOCUS_WORD, v).apply()
+
+    /** classic | minimal | big */
+    var clockStyle: String
+        get() = prefs.getString(KEY_CLOCK_STYLE, "classic") ?: "classic"
+        set(v) = prefs.edit().putString(KEY_CLOCK_STYLE, v).apply()
+
+    /** auto | morning | afternoon | evening | night */
+    var greetingStyle: String
+        get() = prefs.getString(KEY_GREETING_STYLE, "auto") ?: "auto"
+        set(v) = prefs.edit().putString(KEY_GREETING_STYLE, v).apply()
+
     companion object {
         private const val KEY_BIO = "biometrics_enabled"
         private const val KEY_SETUP_DONE = "setup_complete"
         private const val KEY_LOCKED = "locked"
         private const val KEY_PLAN = "stage_plan"
         private const val KEY_INTRUDER = "intruder_trap"
+        private const val KEY_OWNER_NAME = "owner_name"
+        private const val KEY_QUOTE_ON = "quote_enabled"
+        private const val KEY_FOCUS_WORD = "focus_word"
+        private const val KEY_CLOCK_STYLE = "clock_style"
+        private const val KEY_GREETING_STYLE = "greeting_style"
 
         private val defaultPlanJson by lazy {
             org.json.JSONArray(

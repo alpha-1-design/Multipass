@@ -7,6 +7,12 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -43,6 +49,7 @@ fun SetupHub(
     questionVault: QuestionVault,
     prefs: AppPrefs,
     wallpapers: WallpaperStore,
+    greeting: com.multipass.lockscreen.personal.GreetingStore,
     onLockNow: () -> Unit,
     onPreviewLock: () -> Unit,
 ) {
@@ -76,7 +83,7 @@ fun SetupHub(
                 1 -> PasswordsTab(vault, snackbar, scope)
                 2 -> VoiceTab(voiceVault, snackbar, scope)
                 3 -> QuestionsTab(questionVault, snackbar, scope)
-                4 -> LookTab(wallpapers, snackbar, scope)
+                4 -> LookTab(wallpapers, greeting, snackbar, scope)
             }
         }
     }
@@ -177,7 +184,7 @@ private fun StageEditor(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(value = label, onValueChange = { label = it },
-                    label = { Text("Label shown on lock screen"), singleLine = true },
+                    singleLine = true, label = { Text("Label shown on lock screen") },
                     modifier = Modifier.fillMaxWidth())
                 Text("Type", style = MaterialTheme.typography.labelLarge)
                 FlowRowTypes(types = StageType.entries.toList(), selected = type) { type = it }
@@ -407,14 +414,20 @@ private fun QuestionsTab(questions: QuestionVault, snack: SnackbarHostState, sco
 // ────────────────────────────── Look tab ──────────────────────────────
 
 @Composable
-private fun LookTab(wallpapers: WallpaperStore, snack: SnackbarHostState, scope: kotlinx.coroutines.CoroutineScope) {
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun LookTab(
+    wallpapers: WallpaperStore, greeting: com.multipass.lockscreen.personal.GreetingStore,
+    snack: SnackbarHostState, scope: kotlinx.coroutines.CoroutineScope
+) {
     val context = LocalContext.current
     var hasCustom by remember { mutableStateOf(wallpapers.hasCustom) }
+    var downloading by remember { mutableStateOf<String?>(null) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) {
             val ok = wallpapers.import(context, uri)
             hasCustom = ok
-            scope.launch { snack.showSnackbar(if (ok) "Wallpaper set" else "Couldn't read that image") }
+            scope.launch { snack.showSnackbar(if (ok) "Wallpaper set" else "Couldn’t read that image") }
         }
     }
 
@@ -422,18 +435,105 @@ private fun LookTab(wallpapers: WallpaperStore, snack: SnackbarHostState, scope:
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("Choose any photo as your lock-screen backdrop, or keep the clean Material You gradient.",
+        // ── My morning display ──
+        Text("My morning display", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        OutlinedTextField(
+            value = greeting.name.value, onValueChange = { greeting.update(newName = it) },
+            label = { Text("Your name (shown in the greeting)") }, singleLine = true,
+            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)
+        )
+        OutlinedTextField(
+            value = greeting.focusWord.value, onValueChange = { greeting.update(newFocus = it) },
+            label = { Text("Focus word for today (e.g. BUILD, REST, FOCUS)") }, singleLine = true,
+            modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)
+        )
+        ListItem(
+            headlineContent = { Text("Quote of the day") },
+            supportingContent = { Text("A fresh hand-picked thought each morning") },
+            leadingContent = { Icon(Icons.Default.FormatQuote, null) },
+            trailingContent = { Switch(checked = greeting.quoteEnabled.value,
+                onCheckedChange = { greeting.update(newQuote = it) }) }
+        )
+        Text("Clock style", style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("classic" to "Classic", "minimal" to "Minimal", "big" to "Big & Bold").forEach { (k, lbl) ->
+                FilterChip(
+                    selected = greeting.clockStyle.value == k,
+                    onClick = { greeting.update(newClock = k) },
+                    label = { Text(lbl) }, shape = RoundedCornerShape(14.dp)
+                )
+            }
+        }
+        Text("Greeting", style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("auto" to "Auto", "morning" to "Morning", "evening" to "Evening", "night" to "Night").forEach { (k, lbl) ->
+                FilterChip(
+                    selected = greeting.greetingStyle.value == k,
+                    onClick = { greeting.update(newGreeting = k) },
+                    label = { Text(lbl) }, shape = RoundedCornerShape(14.dp)
+                )
+            }
+        }
+
+        HorizontalDivider()
+
+        // ── Wallpaper ──
+        Text("Lock-screen wallpaper", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Pick your own photo, or choose from the curated collection below — every image is auto-cropped for your screen and blends with the glass card layout.",
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Button(onClick = {
             pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-        }) {
-            Icon(Icons.Default.Image, null); Spacer(Modifier.width(8.dp)); Text("Pick wallpaper")
+        }, shape = RoundedCornerShape(18.dp)) {
+            Icon(Icons.Default.Image, null); Spacer(Modifier.width(8.dp)); Text("Pick my own photo")
         }
         if (hasCustom) {
-            OutlinedButton(onClick = { wallpapers.clear(); hasCustom = false }) {
-                Icon(Icons.Default.Close, null); Spacer(Modifier.width(8.dp)); Text("Use gradient instead")
+            OutlinedButton(onClick = { wallpapers.clear(); hasCustom = false }, shape = RoundedCornerShape(18.dp)) {
+                Icon(Icons.Default.Close, null); Spacer(Modifier.width(8.dp)); Text("Use Material You gradient instead")
             }
         }
+
+        Text("Curated from the web", style = MaterialTheme.typography.labelLarge)
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(horizontal = 2.dp)) {
+            items(wallpapers.curated) { wp ->
+                val metrics = androidx.compose.ui.platform.LocalConfiguration.current
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier.width((metrics.screenWidthDp * 0.42f).dp)
+                        .height((metrics.screenHeightDp * 0.5f).dp),
+                    onClick = {
+                        downloading = wp.title
+                        scope.launch {
+                            val ok = wallpapers.importFromWeb(wp)
+                            downloading = null
+                            hasCustom = ok
+                            snack.showSnackbar(if (ok) "“${wp.title}” set as your lock wallpaper"
+                                else "Download failed — check connection")
+                        }
+                    }
+                ) {
+                    Box(Modifier.fillMaxSize()) {
+                        AsyncImage(wp, modifier = Modifier.matchParentSize())
+                        Surface(
+                            color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.45f),
+                            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        ) {
+                            Column(Modifier.padding(10.dp)) {
+                                Text(wp.title, color = androidx.compose.ui.graphics.Color.White,
+                                    style = MaterialTheme.typography.labelLarge, maxLines = 2)
+                                Text(wp.author, color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.7f),
+                                    style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                        if (downloading == wp.title) {
+                            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.5f)),
+                                contentAlignment = Alignment.Center
+                            ) { CircularProgressIndicator(color = androidx.compose.ui.graphics.Color.White) }
+                        }
+                    }
+                }
+            }
+        }
+
         HorizontalDivider()
         val appPrefs = remember { com.multipass.lockscreen.data.AppPrefs(context) }
         var trap by remember { mutableStateOf(appPrefs.intruderTrapEnabled) }
@@ -443,6 +543,31 @@ private fun LookTab(wallpapers: WallpaperStore, snack: SnackbarHostState, scope:
             leadingContent = { Icon(Icons.Default.PhotoCamera, null) },
             trailingContent = { Switch(checked = trap, onCheckedChange = { trap = it; appPrefs.intruderTrapEnabled = it }) }
         )
+    }
+}
+
+/** Lightweight loader for the curated grid — no external image lib needed. */
+@Composable
+private fun AsyncImage(wp: WallpaperStore.WebWallpaper, modifier: Modifier = Modifier) {
+    var bmp by remember(wp.id) { mutableStateOf<android.graphics.Bitmap?>(null) }
+    LaunchedEffect(wp.id) {
+        bmp = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val url = java.net.URL("https://picsum.photos/id/${wp.id}/240/520")
+                val conn = url.openConnection() as java.net.HttpURLConnection
+                conn.connectTimeout = 10_000; conn.readTimeout = 15_000
+                conn.inputStream.use { android.graphics.BitmapFactory.decodeStream(it) }
+            }.getOrNull()
+        }
+    }
+    val b = bmp
+    if (b != null) {
+        Image(bitmap = b.asImageBitmap(), contentDescription = wp.title,
+            contentScale = ContentScale.Crop, modifier = modifier)
+    } else {
+        Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {
+            LinearProgressIndicator(modifier = Modifier.align(Alignment.Center))
+        }
     }
 }
 

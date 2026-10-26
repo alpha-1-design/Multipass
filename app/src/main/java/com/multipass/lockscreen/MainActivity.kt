@@ -16,6 +16,7 @@ import androidx.lifecycle.LifecycleOwner
 import com.multipass.lockscreen.data.AppPrefs
 import com.multipass.lockscreen.data.PasswordVault
 import com.multipass.lockscreen.data.loadStagePlan
+import com.multipass.lockscreen.personal.GreetingStore
 import com.multipass.lockscreen.security.QuestionVault
 import com.multipass.lockscreen.ui.lock.StageLockScreen
 import com.multipass.lockscreen.ui.setup.SetupHub
@@ -30,6 +31,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var questionVault: QuestionVault
     private lateinit var prefs: AppPrefs
     private lateinit var wallpapers: WallpaperStore
+    private lateinit var greeting: GreetingStore
 
     /** Re-lock whenever the app leaves the foreground. */
     private val reLockObserver = object : DefaultLifecycleObserver {
@@ -45,6 +47,7 @@ class MainActivity : ComponentActivity() {
         questionVault = QuestionVault(applicationContext)
         prefs = AppPrefs(applicationContext)
         wallpapers = WallpaperStore(applicationContext)
+        greeting = GreetingStore(applicationContext)
         lifecycle.addObserver(reLockObserver)
 
         // Ask for the runtime permissions the stages need up front (mic + camera).
@@ -72,6 +75,7 @@ class MainActivity : ComponentActivity() {
                             questionVault = questionVault,
                             prefs = prefs,
                             wallpapers = wallpapers,
+                            greeting = greeting,
                             plan = remember(previewLock) { prefs.loadStagePlan() },
                             onUnlocked = { locked = false; previewLock = false },
                             onCancelPreview = if (previewLock && !locked) {
@@ -85,6 +89,7 @@ class MainActivity : ComponentActivity() {
                             questionVault = questionVault,
                             prefs = prefs,
                             wallpapers = wallpapers,
+                            greeting = greeting,
                             onPreviewLock = { previewLock = true },
                             onLockNow = { locked = true; prefs.locked = true },
                         )
