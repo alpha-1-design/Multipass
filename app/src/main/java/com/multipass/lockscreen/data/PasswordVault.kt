@@ -67,6 +67,12 @@ class PasswordVault(context: Context) {
     /** True if [plaintext] matches ANY registered password. */
     fun verifyAny(plaintext: String): Boolean = list().any { verifyAgainst(it, plaintext) }
 
+    /** Numeric PIN check — a PIN is just a digits-only password slot labeled "PIN". */
+    fun verifyPin(pin: String): Boolean =
+        pin.all { it.isDigit() } && list().any {
+            it.label.equals("PIN", ignoreCase = true) && verifyAgainst(it, pin)
+        }
+
     fun count(): Int = list().size
 
     private fun verifyAgainst(entry: PasswordEntry, plaintext: String): Boolean {

@@ -64,3 +64,20 @@ Android Studio, which will fetch Gradle/AGP/Compose dependencies automatically.)
 - The vault lives in `EncryptedSharedPreferences` backed by the Android Keystore.
 - This protects against casual shoulder-surfing and shared-device use. It is **not** a
   replacement for the hardware-backed system credential — keep your system PIN enabled too.
+
+
+## v2 — the full vision (Tecno Spark 30C edition)
+
+- **4–6 chained security stages** (your choice, your order): Password → Spoken word → Secret question → Fingerprint/face → PIN. Every stage must pass before the phone opens. Reorder/add/remove in the **Stages** tab.
+- **Voice lock**: record your secret word 3 times; an *offline* MFCC voiceprint matcher (cosine similarity ≥ 0.86, no Google services, no network) decides on the lock screen.
+- **Secret questions**: only-you-know questions; answers are salted + SHA-256 hashed inside Keystore-backed encrypted storage.
+- **Intruder trap**: every failed stage silently fires a 4-shot front-camera burst saved to **Gallery → MultiPass Intruders**, each tagged with timestamp, failure reason and device model. Toggle in the **Look** tab.
+- **Ultra-clean lock screen**: live clock, stage-progress dots, frosted glass card over your **custom wallpaper** (Photo Picker) or a Material You gradient fallback.
+- **Passwords tab**: unlimited shared password slots (recommend 4+), any one passes the PASSWORD stage. A slot labeled `PIN` powers the numeric PIN stage.
+
+### Build & run
+1. Open `/workspace` in Android Studio → Sync → Run on your Spark 30C (Android 13/14 Go, minSdk 26).
+2. Grant mic + camera when asked; enroll passwords, voice word, questions; pick a wallpaper.
+3. Wire it into HiOS: **Settings → Security → App Lock → MultiPass** so this screen appears on wake. Keep your system PIN as the outer layer.
+
+> Note: third-party apps cannot overwrite the hardware Keyguard credential store; App-Lock overlay is the supported way to get exactly this flow on Tecno/HiOS.

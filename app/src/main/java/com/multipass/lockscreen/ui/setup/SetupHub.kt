@@ -1,0 +1,460 @@
+package com.multipass.lockscreen.ui.setup
+
+import android.Manifest
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.multipass.lockscreen.data.AppPrefs
+import com.multipass.lockscreen.data.PasswordVault
+import com.multipass.lockscreen.data.loadStagePlan
+import com.multipass.lockscreen.data.saveStagePlan
+import com.multipass.lockscreen.security.QuestionVault
+import com.multipass.lockscreen.stages.StageConfig
+import com.multipass.lockscreen.stages.StagePlan
+import com.multipass.lockscreen.stages.StageType
+import com.multipass.lockscreen.voice.VoiceVault
+import com.multipass.lockscreen.voice.WordRecorder
+import com.multipass.lockscreen.wallpaper.WallpaperStore
+import kotlinx.coroutines.launch
+
+/**
+ * Command-centre shown after unlock. Tabs: Stages · Passwords · Voice · Questions · Look.
+ * Everything the user asked to configure lives here, Material 3 style.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SetupHub(
+    vault: PasswordVault,
+    voiceVault: VoiceVault,
+    questionVault: QuestionVault,
+    prefs: AppPrefs,
+    wallpapers: WallpaperStore,
+    onLockNow: () -> Unit,
+    onPreviewLock: () -> Unit,
+) {
+    val tabs = listOf("Stages", "Passwords", "Voice", "Questions", "Look")
+    var selected by remember { mutableIntStateOf(0) }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
+        topBar = {
+            TopAppBar(
+                title = { Text("MultiPass", fontWeight = FontWeight.Bold) },
+                actions = {
+                    IconButton(onClick = onPreviewLock) { Icon(Icons.Default.Visibility, "Preview lock") }
+                    IconButton(onClick = onLockNow) { Icon(Icons.Default.Lock, "Lock now") }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp))
+            )
+        }
+    ) { padding ->
+        Column(Modifier.padding(padding).fillMaxSize()) {
+            TabRow(selectedTabIndex = selected) {
+                tabs.forEachIndexed { i, t ->
+                    Tab(selected = i == selected, onClick = { selected = i }, text = { Text(t) })
+                }
+            }
+            when (selected) {
+                0 -> StagesTab(prefs, questionVault, snackbar, scope)
+                1 -> PasswordsTab(vault, snackbar, scope)
+                2 -> VoiceTab(voiceVault, snackbar, scope)
+                3 -> QuestionsTab(questionVault, snackbar, scope)
+                4 -> LookTab(wallpapers, snackbar, scope)
+            }
+        }
+    }
+}
+
+// ────────────────────────────── Stages tab ──────────────────────────────
+
+@Composable
+private fun StagesTab(prefs: AppPrefs, questions: QuestionVault, snack: SnackbarHostState, scope: kotlinx.coroutines.CoroutineScope) {
+    var plan by remember { mutableStateOf(prefs.loadStagePlan()) }
+    var editing by remember { mutableStateOf<StageConfig?>(null) }
+
+    fun persist(p: StagePlan) {
+        if (!p.isValid()) {
+            scope.launch { snack.showSnackbar("Need ${StageType.MIN_STAGES}–${StageType.MAX_STAGES} stages, each type only once") }
+            return
+        }
+        plan = p; prefs.saveStagePlan(p)
+    }
+
+    LazyColumn(
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        item {
+            Text(
+                "Your phone walks every stage in order before it opens. " +
+                "Minimum ${StageType.MIN_STAGES}, maximum ${StageType.MAX_STAGES}. Use the arrows to reorder.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        items(plan.stages, key = { it.id }) { stage ->
+            val idx = plan.stages.indexOf(stage)
+            Card(Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(iconFor(stage.type), null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("${idx + 1}. ${stage.label}", fontWeight = FontWeight.Medium)
+                        Text(stage.type.name.lowercase().replaceFirstChar { it.uppercase() },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(enabled = idx > 0, onClick = {
+                        val m = plan.stages.toMutableList(); m.add(idx - 1, m.removeAt(idx)); persist(StagePlan(m))
+                    }) { Icon(Icons.Default.ArrowUpward, "Move up") }
+                    IconButton(enabled = idx < plan.stages.lastIndex, onClick = {
+                        val m = plan.stages.toMutableList(); m.add(idx + 1, m.removeAt(idx)); persist(StagePlan(m))
+                    }) { Icon(Icons.Default.ArrowDownward, "Move down") }
+                    IconButton(onClick = { editing = stage }) { Icon(Icons.Default.Edit, "Edit") }
+                    IconButton(enabled = plan.stages.size > StageType.MIN_STAGES, onClick = {
+                        persist(StagePlan(plan.stages.filterNot { it.id == stage.id }))
+                    }) { Icon(Icons.Default.DeleteOutline, "Remove") }
+                }
+            }
+        }
+        item {
+            FilledTonalButton(
+                enabled = plan.stages.size < StageType.MAX_STAGES,
+                onClick = { editing = StageConfig(newId(), StageType.PASSWORD, "New stage") }
+            ) {
+                Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp))
+                Text("Add stage (${plan.stages.size}/${StageType.MAX_STAGES})")
+            }
+        }
+    }
+
+    editing?.let { stage ->
+        StageEditor(
+            stage = stage,
+            questions = questions,
+            isNew = plan.stages.none { it.id == stage.id },
+            onDismiss = { editing = null },
+            onSave = { saved ->
+                val m = plan.stages.toMutableList()
+                val i = m.indexOfFirst { it.id == saved.id }
+                if (i >= 0) m[i] = saved else m.add(saved)
+                persist(StagePlan(m)); editing = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun StageEditor(
+    stage: StageConfig, questions: QuestionVault, isNew: Boolean,
+    onDismiss: () -> Unit, onSave: (StageConfig) -> Unit
+) {
+    var label by remember { mutableStateOf(stage.label) }
+    var type by remember { mutableStateOf(stage.type) }
+    var refId by remember { mutableStateOf(stage.refId ?: questions.all().firstOrNull()?.id) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (isNew) "Add stage" else "Edit stage") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(value = label, onValueChange = { label = it },
+                    label = { Text("Label shown on lock screen"), singleLine = true },
+                    modifier = Modifier.fillMaxWidth())
+                Text("Type", style = MaterialTheme.typography.labelLarge)
+                FlowRowTypes(types = StageType.entries.toList(), selected = type) { type = it }
+                if (type == StageType.QUESTION) {
+                    Text("Which question?", style = MaterialTheme.typography.labelLarge)
+                    questions.all().forEach { q ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            RadioButton(selected = refId == q.id, onClick = { refId = q.id })
+                            Text(q.question)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onSave(stage.copy(label = label, type = type, refId = refId)) }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+    )
+}
+
+@Composable
+private fun FlowRowTypes(types: List<StageType>, selected: StageType, onPick: (StageType) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        types.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                row.forEach { t ->
+                    FilterChip(
+                        selected = t == selected,
+                        onClick = { onPick(t) },
+                        label = { Text(t.name.lowercase().replaceFirstChar { it.uppercase() }) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ────────────────────────────── Passwords tab ──────────────────────────────
+
+@Composable
+private fun PasswordsTab(vault: PasswordVault, snack: SnackbarHostState, scope: kotlinx.coroutines.CoroutineScope) {
+    var entries by remember { mutableStateOf(vault.list()) }
+    var showAdd by remember { mutableStateOf(false) }
+    var label by remember { mutableStateOf("") }
+    var pass by remember { mutableStateOf("") }
+
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            val n = entries.size
+            val ok = n >= PasswordVault.RECOMMENDED_MIN_PASSWORDS
+            Card(colors = CardDefaults.cardColors(
+                containerColor = if (ok) MaterialTheme.colorScheme.secondaryContainer
+                else MaterialTheme.colorScheme.errorContainer)) {
+                Column(Modifier.padding(14.dp)) {
+                    Text("Password slots: $n", fontWeight = FontWeight.Bold)
+                    Text(if (ok) "Great — you have ${if (n > 4) "$n shared passwords" else "the recommended 4"}."
+                         else "Add at least ${PasswordVault.RECOMMENDED_MIN_PASSWORDS} so family/backup paths exist. Any one unlocks the PASSWORD stage.")
+                }
+            }
+        }
+        items(entries, key = { it.id }) { e ->
+            Card(Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Key, null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(e.label, fontWeight = FontWeight.Medium)
+                        Text(java.text.DateFormat.getDateInstance().format(java.util.Date(e.createdAt)),
+                            style = MaterialTheme.typography.labelSmall)
+                    }
+                    IconButton(onClick = { vault.remove(e.id); entries = vault.list() }) {
+                        Icon(Icons.Default.DeleteOutline, "Delete")
+                    }
+                }
+            }
+        }
+        item {
+            FilledTonalButton(onClick = { showAdd = true }) {
+                Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text("Add password")
+            }
+        }
+    }
+
+    if (showAdd) {
+        AlertDialog(
+            onDismissRequest = { showAdd = false },
+            title = { Text("New password slot") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(value = label, onValueChange = { label = it },
+                        label = { Text("Label (e.g. Personal / Work / PIN)") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = pass, onValueChange = { pass = it },
+                        label = { Text("Password (min ${PasswordVault.MIN_LENGTH} chars)") },
+                        visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+                        singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (vault.add(label, pass)) {
+                        entries = vault.list(); showAdd = false; label = ""; pass = ""
+                        scope.launch { snack.showSnackbar("Password slot added") }
+                    } else scope.launch { snack.showSnackbar("Too short or duplicate") }
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancel") } }
+        )
+    }
+}
+
+// ────────────────────────────── Voice tab ──────────────────────────────
+
+@Composable
+private fun VoiceTab(voiceVault: VoiceVault, snack: SnackbarHostState, scope: kotlinx.coroutines.CoroutineScope) {
+    val context = LocalContext.current
+    val recorder = remember { WordRecorder() }
+    var word by remember { mutableStateOf(voiceVault.load()?.word ?: "") }
+    var samples by remember { mutableStateOf(voiceVault.load()?.templates?.size ?: 0) }
+    var recordingNow by remember { mutableStateOf(false) }
+    var micPermission by remember { mutableStateOf(false) }
+
+    val askMic = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        micPermission = granted
+    }
+    LaunchedEffect(Unit) { askMic.launch(Manifest.permission.RECORD_AUDIO) }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text(
+            "Record your secret word 3 times. On the lock screen you speak it and an offline " +
+            "voiceprint match (MFCC cosine similarity) decides — nothing is sent anywhere.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(value = word, onValueChange = { word = it },
+            label = { Text("Secret word (say exactly this)") }, singleLine = true,
+            modifier = Modifier.fillMaxWidth())
+        AssistChip(onClick = {}, label = { Text("Samples recorded: $samples / 3") })
+
+        Button(
+            enabled = word.isNotBlank() && !recordingNow && samples < 3,
+            onClick = {
+                recordingNow = true
+                scope.launch {
+                    try {
+                        val pcm = recorder.recordWord(2500)
+                        val existing = (voiceVault.load()?.templates ?: emptyList()) +
+                            com.multipass.lockscreen.voice.Mfcc.features(pcm)
+                        voiceVault.save(word, existing)
+                        samples = existing.size
+                        snack.showSnackbar("Sample ${existing.size} captured")
+                    } catch (e: Exception) {
+                        snack.showSnackbar("Mic error: ${e.message}")
+                    } finally { recordingNow = false }
+                }
+            }
+        ) { Icon(Icons.Default.Mic, null); Spacer(Modifier.width(8.dp))
+           Text(if (recordingNow) "Listening… say “$word”" else "Record sample (${samples + 1}/3)") }
+
+        if (samples > 0) {
+            OutlinedButton(onClick = { voiceVault.clear(); samples = 0 }) {
+                Icon(Icons.Default.RestartAlt, null); Spacer(Modifier.width(8.dp)); Text("Start over")
+            }
+        }
+    }
+}
+
+// ────────────────────────────── Questions tab ──────────────────────────────
+
+@Composable
+private fun QuestionsTab(questions: QuestionVault, snack: SnackbarHostState, scope: kotlinx.coroutines.CoroutineScope) {
+    var list by remember { mutableStateOf(questions.all()) }
+    var showAdd by remember { mutableStateOf(false) }
+    var q by remember { mutableStateOf("") }
+    var a by remember { mutableStateOf("") }
+
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            Text("Only YOU should know these answers — childhood street, pet's old name, " +
+                 "whatever feels un-guessable. Answers are salted + hashed, never stored as text.",
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        items(list, key = { it.id }) { entry ->
+            Card(Modifier.fillMaxWidth()) {
+                Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.HelpOutline, null, tint = MaterialTheme.colorScheme.primary)
+                    Spacer(Modifier.width(12.dp))
+                    Text(entry.question, Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                    IconButton(onClick = { questions.remove(entry.id); list = questions.all() }) {
+                        Icon(Icons.Default.DeleteOutline, "Delete")
+                    }
+                }
+            }
+        }
+        item {
+            FilledTonalButton(onClick = { showAdd = true }) {
+                Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text("Add question")
+            }
+        }
+    }
+
+    if (showAdd) {
+        AlertDialog(
+            onDismissRequest = { showAdd = false },
+            title = { Text("New secret question") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(value = q, onValueChange = { q = it },
+                        label = { Text("Question") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = a, onValueChange = { a = it },
+                        label = { Text("Your answer") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (questions.add(q, a)) {
+                        list = questions.all(); showAdd = false; q = ""; a = ""
+                        scope.launch { snack.showSnackbar("Question saved") }
+                    } else scope.launch { snack.showSnackbar("Fill both fields") }
+                }) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancel") } }
+        )
+    }
+}
+
+// ────────────────────────────── Look tab ──────────────────────────────
+
+@Composable
+private fun LookTab(wallpapers: WallpaperStore, snack: SnackbarHostState, scope: kotlinx.coroutines.CoroutineScope) {
+    val context = LocalContext.current
+    var hasCustom by remember { mutableStateOf(wallpapers.hasCustom) }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) {
+            val ok = wallpapers.import(context, uri)
+            hasCustom = ok
+            scope.launch { snack.showSnackbar(if (ok) "Wallpaper set" else "Couldn't read that image") }
+        }
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text("Choose any photo as your lock-screen backdrop, or keep the clean Material You gradient.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(onClick = {
+            pick.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        }) {
+            Icon(Icons.Default.Image, null); Spacer(Modifier.width(8.dp)); Text("Pick wallpaper")
+        }
+        if (hasCustom) {
+            OutlinedButton(onClick = { wallpapers.clear(); hasCustom = false }) {
+                Icon(Icons.Default.Close, null); Spacer(Modifier.width(8.dp)); Text("Use gradient instead")
+            }
+        }
+        HorizontalDivider()
+        val appPrefs = remember { com.multipass.lockscreen.data.AppPrefs(context) }
+        var trap by remember { mutableStateOf(appPrefs.intruderTrapEnabled) }
+        ListItem(
+            headlineContent = { Text("Intruder photo trap") },
+            supportingContent = { Text("Snap 4 tagged photos into Gallery → “MultiPass Intruders” on every failed stage.") },
+            leadingContent = { Icon(Icons.Default.PhotoCamera, null) },
+            trailingContent = { Switch(checked = trap, onCheckedChange = { trap = it; appPrefs.intruderTrapEnabled = it }) }
+        )
+    }
+}
+
+// ────────────────────────────── helpers ──────────────────────────────
+
+private fun newId() = java.util.UUID.randomUUID().toString().take(8)
+
+@Composable
+private fun iconFor(type: StageType) = when (type) {
+    StageType.PASSWORD -> Icons.Default.Key
+    StageType.PIN -> Icons.Default.Pin
+    StageType.VOICE -> Icons.Default.Mic
+    StageType.QUESTION -> Icons.Default.HelpOutline
+    StageType.BIOMETRIC -> Icons.Default.Fingerprint
+}
