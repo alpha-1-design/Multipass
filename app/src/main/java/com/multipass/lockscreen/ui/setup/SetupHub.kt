@@ -415,7 +415,6 @@ private fun QuestionsTab(questions: QuestionVault, snack: SnackbarHostState, sco
 
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-@Composable
 private fun LookTab(
     wallpapers: WallpaperStore, greeting: com.multipass.lockscreen.personal.GreetingStore,
     snack: SnackbarHostState, scope: kotlinx.coroutines.CoroutineScope

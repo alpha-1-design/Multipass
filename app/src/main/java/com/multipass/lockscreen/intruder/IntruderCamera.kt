@@ -70,7 +70,7 @@ class IntruderCamera(private val context: Context) {
             }
         }, mainHandler)
 
-        val template = device.createCaptureRequest(android.hardware.camera2.CameraDevice.TEMPLATE_STILL).apply {
+        val template = device.createCaptureRequest(android.hardware.camera2.CameraDevice.TEMPLATE_PREVIEW).apply {
             addTarget(reader.surface)
             set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
         }

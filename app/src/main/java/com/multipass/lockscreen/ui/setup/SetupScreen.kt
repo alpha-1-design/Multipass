@@ -1,5 +1,9 @@
 package com.multipass.lockscreen.ui.setup
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -39,6 +43,7 @@ fun SetupScreen(
     var label by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     val snackbarHost = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
 
     Scaffold(
@@ -48,16 +53,16 @@ fun SetupScreen(
             ExtendedFloatingActionButton(
                 onClick = {
                     if (password.length < PasswordVault.MIN_LENGTH) {
-                        snackbarHost.showSnackbar(
+                        scope.launch { snackbarHost.showSnackbar(
                             "Password must be at least ${PasswordVault.MIN_LENGTH} characters"
-                        )
+                        ) }
                     } else if (vault.add(label.trim(), password)) {
                         entries = vault.list()
                         label = ""; password = ""
                         keyboard?.hide()
-                        snackbarHost.showSnackbar("Password slot added")
+                        scope.launch { snackbarHost.showSnackbar("Password slot added") }
                     } else {
-                        snackbarHost.showSnackbar("That password is already registered")
+                        scope.launch { snackbarHost.showSnackbar("That password is already registered") }
                     }
                 },
                 icon = { Icon(Icons.Filled.Add, contentDescription = null) },
@@ -69,7 +74,9 @@ fun SetupScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .padding(horizontal = 20.dp)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // Status card
             Card(
@@ -139,7 +146,7 @@ fun SetupScreen(
                 ) {
                     Icon(Icons.Filled.Fingerprint, contentDescription = null)
                     Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight()) {
+                    Column(Modifier.height(56.dp)) {
                         Text(
                             stringResource(R.string.biometric_toggle_title),
                             style = MaterialTheme.typography.titleLarge
@@ -166,16 +173,15 @@ fun SetupScreen(
             )
             Spacer(Modifier.height(8.dp))
 
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(entries, key = { it.id }) { entry ->
-                    PasswordRow(entry) {
-                        vault.remove(entry.id)
-                        entries = vault.list()
-                    }
+            entries.forEach { entry ->
+                PasswordRow(entry) {
+                    vault.remove(entry.id)
+                    entries = vault.list()
                 }
+                Spacer(Modifier.height(8.dp))
             }
 
-            Spacer(Modifier.weight())
+            Spacer(Modifier.height(24.dp))
 
             Row(
                 modifier = Modifier
@@ -218,7 +224,7 @@ private fun PasswordRow(entry: PasswordEntry, onDelete: () -> Unit) {
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(Modifier.weight()) {
+            Column(Modifier.height(56.dp)) {
                 Text(entry.label, style = MaterialTheme.typography.titleLarge)
                 Text(
                     "Added ${java.text.DateFormat.getDateInstance().format(entry.createdAt)}",
