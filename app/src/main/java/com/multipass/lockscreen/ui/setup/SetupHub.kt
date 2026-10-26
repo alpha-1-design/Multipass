@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -83,7 +84,7 @@ fun SetupHub(
                 1 -> PasswordsTab(vault, snackbar, scope)
                 2 -> VoiceTab(voiceVault, snackbar, scope)
                 3 -> QuestionsTab(questionVault, snackbar, scope)
-                4 -> LookTab(wallpapers, greeting, snackbar, scope)
+                4 -> LookTab(wallpapers, greeting, prefs, snackbar, scope)
             }
         }
     }
@@ -417,7 +418,7 @@ private fun QuestionsTab(questions: QuestionVault, snack: SnackbarHostState, sco
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun LookTab(
     wallpapers: WallpaperStore, greeting: com.multipass.lockscreen.personal.GreetingStore,
-    snack: SnackbarHostState, scope: kotlinx.coroutines.CoroutineScope
+    prefs: AppPrefs, snack: SnackbarHostState, scope: kotlinx.coroutines.CoroutineScope
 ) {
     val context = LocalContext.current
     var hasCustom by remember { mutableStateOf(wallpapers.hasCustom) }
@@ -473,6 +474,61 @@ private fun LookTab(
                 )
             }
         }
+
+        HorizontalDivider()
+
+        // ── Living animation themes ──
+        Text("Living lock screen", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Animated guardians and ambient motion stand watch over every stage. Pick a mood — or dial it down to a pure static screen.",
+            style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        var ambientTheme by remember { mutableStateOf(prefs.ambientTheme) }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                "aurora" to Triple("Aurora", "Ribbons of light, stardust & guardian characters", Icons.Default.AutoAwesome),
+                "starfield" to Triple("Starfield", "Deep-space drift with twinkling constellations", Icons.Default.Star),
+                "zen" to Triple("Zen", "Minimal breathing glow — calm and battery-friendly", Icons.Default.Bedtime),
+            ).forEach { (key, info) ->
+                val (title, desc, icon) = info
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = if (ambientTheme == key) MaterialTheme.colorScheme.secondaryContainer
+                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                    border = if (ambientTheme == key) androidx.compose.foundation.BorderStroke(
+                        1.5.dp, MaterialTheme.colorScheme.primary) else null,
+                    modifier = Modifier.fillMaxWidth().clickable {
+                        ambientTheme = key; prefs.ambientTheme = key
+                    }
+                ) {
+                    ListItem(
+                        headlineContent = { Text(title, fontWeight = FontWeight.SemiBold) },
+                        supportingContent = { Text(desc) },
+                        leadingContent = { Icon(icon, null) },
+                        trailingContent = if (ambientTheme == key) {
+                            { Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.primary) }
+                        } else null,
+                    )
+                }
+            }
+        }
+        var intensityF by remember { mutableStateOf(prefs.ambientIntensity / 100f) }
+        Text("Animation intensity", style = MaterialTheme.typography.labelLarge)
+        Slider(
+            value = intensityF,
+            onValueChange = { intensityF = it },
+            onValueChangeFinished = { prefs.ambientIntensity = (intensityF * 100).toInt() },
+            valueRange = 0f..1f,
+            steps = 4,
+        )
+        Text(
+            when {
+                intensityF < 0.05f -> "Pure static — no motion at all"
+                intensityF < 0.5f -> "Subtle motion, maximum battery"
+                intensityF < 0.85f -> "Balanced — guardians fully alive"
+                else -> "Full spectacle"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
         HorizontalDivider()
 

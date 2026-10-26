@@ -6,6 +6,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.scaleIn
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Animatable
@@ -111,6 +114,13 @@ fun StageLockScreen(
     var passed by remember { mutableStateOf(false) }
     var recording by remember { mutableStateOf(false) }
     var lockoutRemaining by remember { mutableStateOf(throttle.remainingSeconds) }
+    // one-shot animation triggers (increment to fire)
+    var failBurst by remember { mutableStateOf(0) }
+    var unlockedFx by remember { mutableStateOf(false) }
+    val scheme = MaterialTheme.colorScheme
+    val ambient by animateFloatAsState(
+        targetValue = prefs.ambientIntensity / 100f, label = "ambient"
+    )
 
     LaunchedEffect(lockoutRemaining) {
         while (throttle.isActive) { delay(1000); lockoutRemaining = throttle.remainingSeconds }
@@ -128,6 +138,7 @@ fun StageLockScreen(
         passed = true
         input = ""
         if (stageIndex + 1 >= plan.size) {
+            unlockedFx = true
             throttle.onSuccess()
             prefs.locked = false
             onUnlocked()
@@ -139,6 +150,7 @@ fun StageLockScreen(
     fun failStage(reason: String) {
         shake = false
         shake = true
+        failBurst++
         throttle.onFailure()
         lockoutRemaining = throttle.remainingSeconds
         showError = true
@@ -147,10 +159,28 @@ fun StageLockScreen(
         triggerIntruderSnap(reason)
     }
 
-    val current = plan.stages.getOrNull(stageIndex) ?: return
+    val current = plan.stages.getOrNull(stageIndex) ?: run {
+        // final stage already passed — show the celebration for a beat, then leave
+        Box(Modifier.fillMaxSize()) {
+            ConfettiBurst(1, listOf(scheme.primary, scheme.tertiary, Color(0xFFFFD166), Color(0xFF7CDB8A)), Modifier.fillMaxSize())
+        }
+        return
+    }
     val errorColor by animateColorAsState(
         if (showError) MaterialTheme.colorScheme.error else Color.White
     )
+
+    val guardianMood = when {
+        unlockedFx -> GuardianMood.PASS
+        recording -> GuardianMood.LISTENING
+        showError || feedback == "✕" -> GuardianMood.FAIL
+        else -> GuardianMood.IDLE
+    }
+    val stageKind = when (current.type) {
+        StageType.VOICE -> "voice"; StageType.QUESTION -> "question"
+        StageType.BIOMETRIC -> "biometric"; StageType.PIN -> "pin"
+        else -> "password"
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         // ── Wallpaper layer (custom image, or deep Material-You gradient fallback) ──
@@ -164,17 +194,37 @@ fun StageLockScreen(
             )
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
         } else {
-            Box(
-                Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
-                                MaterialTheme.colorScheme.scrim.copy(alpha = 0.92f)
-                            )
-                        )
-                    )
+            // No wallpaper (or ambient theme overrides it) — living animated canvas
+            val stops = when (prefs.ambientTheme) {
+                "starfield" -> listOf(Color(0xFF0B1026), Color(0xFF141A3A), Color(0xFF05070F))
+                "zen" -> listOf(Color(0xFF10231F), Color(0xFF0B3B2E).copy(alpha = 0.9f), Color(0xFF061210))
+                else -> listOf(
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.55f),
+                    MaterialTheme.colorScheme.scrim.copy(alpha = 0.92f)
+                )
+            }
+            AuroraBackground(
+                base = stops,
+                accentA = MaterialTheme.colorScheme.primary,
+                accentB = MaterialTheme.colorScheme.tertiary,
+                starCount = if (prefs.ambientTheme == "zen") 18 else 46,
+                intensity = ambient,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
+        // ── Fail-glitch shards (one-shot on every wrong attempt) ──
+        GlitchShards(
+            trigger = failBurst,
+            color = MaterialTheme.colorScheme.error,
+            modifier = Modifier.fillMaxSize()
+        )
+        // ── Unlock confetti (fires once when the last stage passes) ──
+        if (unlockedFx) {
+            ConfettiBurst(
+                trigger = 1,
+                palette = listOf(scheme.primary, scheme.tertiary, Color(0xFFFFD166), Color(0xFF7CDB8A), Color.White),
+                modifier = Modifier.fillMaxSize()
             )
         }
 
@@ -215,6 +265,35 @@ fun StageLockScreen(
             )
 
             Spacer(Modifier.weight(1f))
+
+            // ── Stage guardian: animated character + living progress ring ──
+            Box(contentAlignment = Alignment.Center) {
+                LivingStageRing(
+                    total = plan.size,
+                    completed = stageIndex,
+                    active = !throttle.isActive,
+                    accent = scheme.primary,
+                    success = Color(0xFF7CDB8A),
+                    modifier = Modifier.size(148.dp)
+                )
+                AnimatedContent(
+                    targetState = stageKind,
+                    transitionSpec = {
+                        (fadeIn(tween(260)) + scaleIn(initialScale = 0.85f, animationSpec = spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy))) togetherWith
+                            fadeOut(tween(160))
+                    },
+                    label = "guardian"
+                ) { _ ->
+                    StageGuardian(
+                        kind = stageKind,
+                        mood = guardianMood,
+                        accent = scheme.primary,
+                        modifier = Modifier.size(104.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.height(18.dp))
 
             // ── Glass card for the current stage (crossfades between stages) ──
             val shakeTransition = remember { Animatable(0f) }

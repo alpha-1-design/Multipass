@@ -56,6 +56,16 @@ class AppPrefs(context: Context) {
         get() = prefs.getString(KEY_GREETING_STYLE, "auto") ?: "auto"
         set(v) = prefs.edit().putString(KEY_GREETING_STYLE, v).apply()
 
+    /** "aurora" | "starfield" | "zen" — the living animation theme on the lock screen */
+    var ambientTheme: String
+        get() = prefs.getString(KEY_AMBIENT, "aurora") ?: "aurora"
+        set(v) { prefs.edit().putString(KEY_AMBIENT, v).apply() }
+
+    /** 0..100 — intensity of guardians/particles; 0 = static clean screen */
+    var ambientIntensity: Int
+        get() = prefs.getInt(KEY_AMBIENT_LEVEL, 80)
+        set(v) { prefs.edit().putInt(KEY_AMBIENT_LEVEL, v.coerceIn(0, 100)).apply() }
+
     companion object {
         private const val KEY_BIO = "biometrics_enabled"
         private const val KEY_SETUP_DONE = "setup_complete"
@@ -67,6 +77,8 @@ class AppPrefs(context: Context) {
         private const val KEY_FOCUS_WORD = "focus_word"
         private const val KEY_CLOCK_STYLE = "clock_style"
         private const val KEY_GREETING_STYLE = "greeting_style"
+        private const val KEY_AMBIENT = "ambient_theme"
+        private const val KEY_AMBIENT_LEVEL = "ambient_intensity"
 
         private val defaultPlanJson by lazy {
             org.json.JSONArray(
