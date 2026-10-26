@@ -78,6 +78,6 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: MultiPass-release.apk
+          name: MultiPass-release.apk   # signed (release keystore or debug key fallback)
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: warn

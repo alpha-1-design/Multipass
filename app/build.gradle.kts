@@ -44,11 +44,13 @@ android {
 
     buildTypes {
         release {
-            // Only attach the release signing config when a real keystore exists.
-            // Otherwise packageRelease would fail with:
-            //   SigningConfig "release" is missing required property "storeFile"
+            // Prefer a real release keystore when available.
+            // Otherwise sign with the debug key so the APK is installable on devices
+            // (unsigned APKs are rejected with "package appears to be invalid").
             if (hasReleaseKeystore) {
                 signingConfig = signingConfigs.getByName("release")
+            } else {
+                signingConfig = signingConfigs.getByName("debug")
             }
             // R8 full-mode minification was crashing the build (OOM during
             // minifyReleaseWithR8) and offered no real benefit for a Compose app.
