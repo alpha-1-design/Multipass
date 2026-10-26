@@ -113,7 +113,7 @@ private fun StagesTab(prefs: AppPrefs, questions: QuestionVault, snack: Snackbar
         item {
             Text(
                 "Your phone walks every stage in order before it opens. " +
-                "Minimum ${StageType.MIN_STAGES}, maximum ${StageType.MAX_STAGES}. Use the arrows to reorder.",
+                "Use ${StageType.MIN_STAGES}–${StageType.MAX_STAGES} stages (4+ recommended). Arrows reorder, trash removes.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

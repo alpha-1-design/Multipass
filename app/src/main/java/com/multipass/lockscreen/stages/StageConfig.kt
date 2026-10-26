@@ -9,7 +9,7 @@ enum class StageType {
     BIOMETRIC;     // fingerprint / face via BiometricPrompt
 
     companion object {
-        const val MIN_STAGES = 4
+        const val MIN_STAGES = 1  // allow removing stages; recommend 4+ in UI
         const val MAX_STAGES = 6
     }
 }

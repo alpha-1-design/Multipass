@@ -3,7 +3,7 @@ package com.multipass.lockscreen
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Bundle
-import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.setContent
 import androidx.core.app.ActivityCompat
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,7 +24,7 @@ import com.multipass.lockscreen.ui.theme.MultiPassTheme
 import com.multipass.lockscreen.voice.VoiceVault
 import com.multipass.lockscreen.wallpaper.WallpaperStore
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     private lateinit var vault: PasswordVault
     private lateinit var voiceVault: VoiceVault

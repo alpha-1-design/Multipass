@@ -465,26 +465,65 @@ fun StageLockScreen(
                             Button(
                                 onClick = {
                                     val activity = context as? FragmentActivity
-                                    if (activity == null) { failStage("no activity"); return@Button }
-                                    val prompt = BiometricPrompt(activity,
+                                    if (activity == null) {
+                                        feedback = "Biometric unavailable (activity)"
+                                        return@Button
+                                    }
+                                    val mgr = BiometricManager.from(activity)
+                                    val can = mgr.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+                                    if (can != BiometricManager.BIOMETRIC_SUCCESS) {
+                                        feedback = when (can) {
+                                            BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE ->
+                                                "No biometric hardware on this device"
+                                            BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE ->
+                                                "Biometric hardware unavailable"
+                                            BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED ->
+                                                "No fingerprint/face enrolled — add one in system Settings"
+                                            else -> "Biometrics not available (code $can)"
+                                        }
+                                        return@Button
+                                    }
+                                    val prompt = BiometricPrompt(
+                                        activity,
                                         androidx.core.content.ContextCompat.getMainExecutor(activity),
                                         object : BiometricPrompt.AuthenticationCallback() {
-                                            override fun onAuthenticationSucceeded(r: BiometricPrompt.AuthenticationResult) = passStage()
-                                            override fun onAuthenticationError(e: Int, msg: CharSequence) { feedback = msg.toString() }
-                                            override fun onAuthenticationFailed() = failStage("biometric rejected")
-                                        })
+                                            override fun onAuthenticationSucceeded(
+                                                r: BiometricPrompt.AuthenticationResult
+                                            ) = passStage()
+                                            override fun onAuthenticationError(
+                                                code: Int, msg: CharSequence
+                                            ) {
+                                                // User cancel should not count as a security failure
+                                                if (code == BiometricPrompt.ERROR_USER_CANCELED ||
+                                                    code == BiometricPrompt.ERROR_NEGATIVE_BUTTON
+                                                ) {
+                                                    feedback = msg.toString()
+                                                } else {
+                                                    failStage("biometric error: $msg")
+                                                }
+                                            }
+                                            override fun onAuthenticationFailed() =
+                                                failStage("biometric rejected")
+                                        }
+                                    )
+                                    // BIOMETRIC_STRONG only — no device-PIN bypass.
+                                    // Negative button is required when DEVICE_CREDENTIAL is not used.
                                     prompt.authenticate(
                                         BiometricPrompt.PromptInfo.Builder()
                                             .setTitle(current.label)
                                             .setSubtitle("Stage ${stageIndex + 1} of ${plan.size}")
                                             .setAllowedAuthenticators(
-                                                BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                                                BiometricManager.Authenticators.DEVICE_CREDENTIAL)
-                                            .build())
+                                                BiometricManager.Authenticators.BIOMETRIC_STRONG
+                                            )
+                                            .setNegativeButtonText("Cancel")
+                                            .build()
+                                    )
                                 },
                                 enabled = !throttle.isActive,
-                                colors = ButtonDefaults.buttonColors(containerColor = Color.White,
-                                    contentColor = MaterialTheme.colorScheme.primary)
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color.White,
+                                    contentColor = MaterialTheme.colorScheme.primary
+                                )
                             ) {
                                 Icon(Icons.Default.Fingerprint, null)
                                 Spacer(Modifier.width(8.dp))

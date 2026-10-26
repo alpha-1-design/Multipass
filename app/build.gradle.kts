@@ -102,6 +102,7 @@ dependencies {
 
     // Biometrics (optional extra unlock method)
     implementation("androidx.biometric:biometric-ktx:1.2.0-alpha05")
+    implementation("androidx.fragment:fragment-ktx:1.8.2")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
