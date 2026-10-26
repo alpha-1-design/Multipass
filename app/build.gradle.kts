@@ -15,23 +15,41 @@ android {
         versionName = "1.0"
     }
 
+    // Release signing is optional. When no keystore is present (local dev or
+    // CI without secrets), release builds are still produced but unsigned /
+    // debug-signed so assembleRelease does not fail.
+    val releaseKsCandidates = listOf(
+        rootProject.file("multipass-release.jks"),
+        file("multipass-release.jks"),
+    )
+    val releaseKsFile = releaseKsCandidates.firstOrNull { it.exists() }
+    val hasReleaseKeystore = releaseKsFile != null &&
+        (System.getenv("KS_PASSWORD")?.isNotBlank() == true ||
+            System.getenv("KEYSTORE_BASE64")?.isNotBlank() == true ||
+            project.hasProperty("RELEASE_STORE_PASSWORD"))
+
     signingConfigs {
         create("release") {
-            // Signed in CI when the RELEASE_KEYSTORE_BASE64 secret is provided;
-            // otherwise falls back to an unsigned release (debug APK always works).
-            val ksFile = file("multipass-release.jks")
-            if (System.getenv("KEYSTORE_BASE64")?.isNotBlank() == true || ksFile.exists()) {
-                storeFile = ksFile
-                storePassword = System.getenv("KS_PASSWORD") ?: ""
-                keyAlias = System.getenv("KS_ALIAS") ?: ""
-                keyPassword = System.getenv("KS_KEY_PASSWORD") ?: ""
+            if (hasReleaseKeystore && releaseKsFile != null) {
+                storeFile = releaseKsFile
+                storePassword = System.getenv("KS_PASSWORD")
+                    ?: (project.findProperty("RELEASE_STORE_PASSWORD") as String? ?: "")
+                keyAlias = System.getenv("KS_ALIAS")
+                    ?: (project.findProperty("RELEASE_KEY_ALIAS") as String? ?: "multipass")
+                keyPassword = System.getenv("KS_KEY_PASSWORD")
+                    ?: (project.findProperty("RELEASE_KEY_PASSWORD") as String? ?: storePassword)
             }
         }
     }
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("release")
+            // Only attach the release signing config when a real keystore exists.
+            // Otherwise packageRelease would fail with:
+            //   SigningConfig "release" is missing required property "storeFile"
+            if (hasReleaseKeystore) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             // R8 full-mode minification was crashing the build (OOM during
             // minifyReleaseWithR8) and offered no real benefit for a Compose app.
             isMinifyEnabled = false
