@@ -51,10 +51,11 @@ fun SetupHub(
     prefs: AppPrefs,
     wallpapers: WallpaperStore,
     greeting: com.multipass.lockscreen.personal.GreetingStore,
+    appLock: com.multipass.lockscreen.applock.AppLockStore,
     onLockNow: () -> Unit,
     onPreviewLock: () -> Unit,
 ) {
-    val tabs = listOf("Stages", "Passwords", "Voice", "Questions", "Look", "Help")
+    val tabs = listOf("Apps", "Stages", "Passwords", "Voice", "Questions", "Look", "Help")
     var selected by remember { mutableIntStateOf(0) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -80,12 +81,13 @@ fun SetupHub(
                 }
             }
             when (selected) {
-                0 -> StagesTab(prefs, questionVault, snackbar, scope)
-                1 -> PasswordsTab(vault, snackbar, scope)
-                2 -> VoiceTab(voiceVault, snackbar, scope)
-                3 -> QuestionsTab(questionVault, snackbar, scope)
-                4 -> LookTab(wallpapers, greeting, prefs, snackbar, scope)
-                5 -> HelpTab()
+                0 -> AppsTab(appLock)
+                1 -> StagesTab(prefs, questionVault, snackbar, scope)
+                2 -> PasswordsTab(vault, snackbar, scope)
+                3 -> VoiceTab(voiceVault, snackbar, scope)
+                4 -> QuestionsTab(questionVault, snackbar, scope)
+                5 -> LookTab(wallpapers, greeting, prefs, snackbar, scope)
+                6 -> HelpTab()
             }
         }
     }
@@ -716,5 +718,119 @@ private fun HelpTab() {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+    }
+}
+
+
+// ────────────────────────────── Apps (app locker) ──────────────────────────────
+
+@Composable
+private fun AppsTab(appLock: com.multipass.lockscreen.applock.AppLockStore) {
+    val context = LocalContext.current
+    var enabled by remember { mutableStateOf(appLock.enabled) }
+    var locked by remember { mutableStateOf(appLock.lockedPackages()) }
+    val apps = remember {
+        com.multipass.lockscreen.applock.loadLaunchableApps(context)
+    }
+    val a11yOn = remember {
+        val am = context.getSystemService(android.content.Context.ACCESSIBILITY_SERVICE)
+            as android.view.accessibility.AccessibilityManager
+        am.getEnabledAccessibilityServiceList(
+            android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_GENERIC
+        ).any { it.id.contains("AppLockAccessibilityService") }
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("Protect other apps", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text(
+            "When a protected app opens, MultiPass asks for your multi-stage unlock. " +
+                "This uses Android Accessibility (you must enable the MultiPass service).",
+            style = MaterialTheme.typography.bodyMedium
+        )
+
+        Card(Modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("App Lock", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (a11yOn) "Accessibility service: ON"
+                            else "Accessibility service: OFF — enable below",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = enabled && a11yOn,
+                        onCheckedChange = {
+                            enabled = it
+                            appLock.enabled = it
+                        },
+                        enabled = a11yOn
+                    )
+                }
+                if (!a11yOn) {
+                    FilledTonalButton(
+                        onClick = {
+                            context.startActivity(
+                                android.content.Intent(
+                                    android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS
+                                )
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Open Accessibility settings") }
+                    Text(
+                        "Find MultiPass → turn ON. Android will show a system warning; that is normal for app lockers.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                } else {
+                    Text(
+                        "After unlock, the app stays usable for about 3 minutes, then MultiPass can ask again.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        Text("Choose apps", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        apps.forEach { app ->
+            val on = app.packageName in locked
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(app.label, fontWeight = FontWeight.Medium)
+                    Text(
+                        app.packageName,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = on,
+                    onCheckedChange = { checked ->
+                        val next = locked.toMutableSet()
+                        if (checked) next.add(app.packageName) else next.remove(app.packageName)
+                        locked = next
+                        appLock.setLockedPackages(next)
+                    }
+                )
+            }
+        }
     }
 }
