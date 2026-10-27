@@ -659,68 +659,68 @@ private fun HelpTab() {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("How MultiPass works", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("What MultiPass is", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text(
-            "MultiPass locks inside this app only. It cannot replace your phone’s system lock screen " +
-                "(Android does not allow normal apps to do that).",
+            "MultiPass is an app locker. It can protect other apps on your phone with a multi-stage unlock " +
+                "(password, voice, secret question, biometric).",
             style = MaterialTheme.typography.bodyMedium
         )
         Text(
-            "Recommended setup on Tecno Spark (HiOS):",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.SemiBold
-        )
-        Text(
-            "1. Keep a normal lock screen (PIN / pattern / fingerprint) for the whole phone.\n" +
-                "2. Turn on HiOS App Lock for apps you care about (Gallery, WhatsApp, MultiPass, …).\n" +
-                "3. Use MultiPass as the multi-stage vault when you open this app.",
+            "It is NOT your phone’s system lock screen. Android does not allow normal apps to replace the " +
+                "screen that appears after you press the power button. Keep a normal PIN/fingerprint for that.",
             style = MaterialTheme.typography.bodyMedium
         )
-        Text("Find App Lock on Tecno Spark 30C", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+
+        Text("How to protect other apps", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Text(
-            "Path A (most Spark 30 / 30C phones):\n" +
-                "   Settings → Password & security → App Lock\n\n" +
-                "Path B (some HiOS builds):\n" +
-                "   Settings → Privacy → App Lock\n\n" +
-                "Path C (if Settings is hard to navigate):\n" +
-                "   Open the Phone Master app → Privacy protection → App Lock\n\n" +
-                "Then:\n" +
-                "• Set an App Lock pattern or PIN (first time)\n" +
-                "• Toggle ON the apps you want protected\n" +
-                "• Optional: gear icon → hide notification content for locked apps",
+            "1. Open the Apps tab in MultiPass.\n" +
+                "2. Tap Open Accessibility settings and turn MultiPass ON.\n" +
+                "3. Turn on App Lock in MultiPass.\n" +
+                "4. Toggle the apps you want protected (WhatsApp, Gallery, etc.).\n" +
+                "5. When someone opens a protected app, MultiPass asks for your stages.\n" +
+                "6. After a successful unlock, that app stays usable for about 3 minutes.",
             style = MaterialTheme.typography.bodyMedium
         )
+
+        Text("Permissions you will see", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Text(
-            "Tip: use the Settings search bar and type “App Lock” — HiOS usually jumps straight to it.",
+            "Accessibility: required so MultiPass can notice when a protected app opens. " +
+                "Android shows a strong warning for every app locker — that is normal.\n\n" +
+                "Microphone / camera: only for voice unlock and the optional intruder photo feature.",
             style = MaterialTheme.typography.bodyMedium
         )
+
+        Text("Tecno / HiOS tip", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text(
+            "You can still use the phone’s built-in App Lock " +
+                "(Settings → Password & security → App Lock) together with MultiPass. " +
+                "System App Lock is harder to bypass; MultiPass adds multi-stage checks.",
+            style = MaterialTheme.typography.bodyMedium
+        )
+
         FilledTonalButton(
             onClick = {
-                // Best-effort: open system Settings; OEM App Lock screens are not a public API.
-                val intents = listOf(
-                    android.content.Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS),
-                    android.content.Intent(android.provider.Settings.ACTION_SETTINGS),
-                )
-                for (intent in intents) {
-                    try {
-                        context.startActivity(intent)
-                        break
-                    } catch (_: Exception) { /* try next */ }
+                try {
+                    context.startActivity(
+                        android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                    )
+                } catch (_: Exception) {
+                    context.startActivity(
+                        android.content.Intent(android.provider.Settings.ACTION_SETTINGS)
+                    )
                 }
             },
             modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Open system Settings")
-        }
+        ) { Text("Open Accessibility settings") }
+
         Text(
-            "If you still cannot find App Lock, search Settings for “App Lock” or “Privacy password”. " +
-                "On a few regional builds the feature is named “Privacy password” instead.",
+            "If something feels wrong: make sure at least one password is enrolled, stages are set, " +
+                "Accessibility is ON, App Lock is ON, and the target app is toggled in the Apps list.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
-
 
 // ────────────────────────────── Apps (app locker) ──────────────────────────────
 
@@ -749,8 +749,13 @@ private fun AppsTab(appLock: com.multipass.lockscreen.applock.AppLockStore) {
     ) {
         Text("Protect other apps", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text(
+            "This is the main feature: lock WhatsApp, Gallery, and other apps behind MultiPass. " +
+                "It does not replace your phone’s lock screen after the power button.",
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Text(
             "When a protected app opens, MultiPass asks for your multi-stage unlock. " +
-                "This uses Android Accessibility (you must enable the MultiPass service).",
+                "You must enable the MultiPass Accessibility service first (button below).",
             style = MaterialTheme.typography.bodyMedium
         )
 
