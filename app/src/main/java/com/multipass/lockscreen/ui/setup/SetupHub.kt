@@ -346,7 +346,7 @@ private fun VoiceTab(voiceVault: VoiceVault, snack: SnackbarHostState, scope: ko
                 }
             }
         ) { Icon(Icons.Default.Mic, null); Spacer(Modifier.width(8.dp))
-           Text(if (recordingNow) "Listening… say “$word”" else "Record sample (${samples + 1}/3)") }
+           Text(if (recordingNow) "Listening… say "$word"" else "Record sample (${samples + 1}/3)") }
 
         if (samples > 0) {
             OutlinedButton(onClick = { voiceVault.clear(); samples = 0 }) {
@@ -430,7 +430,7 @@ private fun LookTab(
         if (uri != null) {
             val ok = wallpapers.import(context, uri)
             hasCustom = ok
-            scope.launch { snack.showSnackbar(if (ok) "Wallpaper set" else "Couldn’t read that image") }
+            scope.launch { snack.showSnackbar(if (ok) "Wallpaper set" else "Couldn't read that image") }
         }
     }
 
@@ -564,7 +564,7 @@ private fun LookTab(
                             val ok = wallpapers.importFromWeb(wp)
                             downloading = null
                             hasCustom = ok
-                            snack.showSnackbar(if (ok) "“${wp.title}” set as your lock wallpaper"
+                            snack.showSnackbar(if (ok) ""${wp.title}" set as your lock wallpaper"
                                 else "Download failed — check connection")
                         }
                     }
@@ -597,7 +597,7 @@ private fun LookTab(
         var trap by remember { mutableStateOf(appPrefs.intruderTrapEnabled) }
         ListItem(
             headlineContent = { Text("Intruder photo trap") },
-            supportingContent = { Text("Snap 4 tagged photos into Gallery → “MultiPass Intruders” on every failed stage.") },
+            supportingContent = { Text("Snap 4 tagged photos into Gallery → "MultiPass Intruders" on every failed stage.") },
             leadingContent = { Icon(Icons.Default.PhotoCamera, null) },
             trailingContent = { Switch(checked = trap, onCheckedChange = { trap = it; appPrefs.intruderTrapEnabled = it }) }
         )
@@ -666,7 +666,7 @@ private fun HelpTab() {
             style = MaterialTheme.typography.bodyMedium
         )
         Text(
-            "It is NOT your phone’s system lock screen. Android does not allow normal apps to replace the " +
+            "It is NOT your phone's system lock screen. Android does not allow normal apps to replace the " +
                 "screen that appears after you press the power button. Keep a normal PIN/fingerprint for that.",
             style = MaterialTheme.typography.bodyMedium
         )
@@ -692,7 +692,7 @@ private fun HelpTab() {
 
         Text("Tecno / HiOS tip", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         Text(
-            "You can still use the phone’s built-in App Lock " +
+            "You can still use the phone's built-in App Lock " +
                 "(Settings → Password & security → App Lock) together with MultiPass. " +
                 "System App Lock is harder to bypass; MultiPass adds multi-stage checks.",
             style = MaterialTheme.typography.bodyMedium
@@ -750,7 +750,7 @@ private fun AppsTab(appLock: com.multipass.lockscreen.applock.AppLockStore) {
         Text("Protect other apps", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text(
             "This is the main feature: lock WhatsApp, Gallery, and other apps behind MultiPass. " +
-                "It does not replace your phone’s lock screen after the power button.",
+                "It does not replace your phone's lock screen after the power button.",
             style = MaterialTheme.typography.bodyMedium
         )
         Text(
@@ -759,7 +759,7 @@ private fun AppsTab(appLock: com.multipass.lockscreen.applock.AppLockStore) {
             style = MaterialTheme.typography.bodyMedium
         )
 
-        Card(Modifier = Modifier.fillMaxWidth()) {
+        Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     Modifier.fillMaxWidth(),
