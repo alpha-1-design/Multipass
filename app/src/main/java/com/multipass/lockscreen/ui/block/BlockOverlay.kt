@@ -169,11 +169,9 @@ class BlockOverlay(
         )
 
         if (info.rule.reason.isNotBlank()) {
+            val note = "You told me: \u201C" + info.rule.reason + "\u201D"
             column.addView(
-                text(
-                    "You told me: "${info.rule.reason}"",
-                    14f, accent, Typeface.ITALIC, center = true
-                ),
+                text(note, 14f, accent, Typeface.ITALIC, center = true),
                 linearParams(top = dp(18f))
             )
         }
