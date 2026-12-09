@@ -63,10 +63,6 @@ class GuardService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            stopSelf()
-            return START_NOT_STICKY
-        }
         startLoop()
         return START_STICKY
     }
@@ -92,16 +88,15 @@ class GuardService : Service() {
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
-        val stop = PendingIntent.getService(
-            this, 1, Intent(this, GuardService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
+        // Deliberately NO "Stop" action here. The guard notification used to
+        // carry a one-tap stop button that anyone could press without the PIN —
+        // the only way to turn the guard off is inside the app, behind the PIN
+        // gate on the Settings tab.
         val notification: Notification = Notification.Builder(this, CHANNEL_ID)
             .setContentTitle("MultiPass guard is on")
             .setContentText("Your limited apps stay closed.")
             .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setContentIntent(open)
-            .addAction(Notification.Action.Builder(null, "Stop", stop).build())
             .setOngoing(true)
             .build()
 
@@ -176,15 +171,24 @@ class GuardService : Service() {
             return
         }
 
+        show(
+            fg = fg,
+            rule = rule,
+            decision = decision,
+            pass = PolicyEngine.passState(rule, decision, profile.emergencyUsedToday(fg)),
+            now = now,
+        )
+    }
+
+    private fun show(fg: String, rule: com.multipass.lockscreen.data.AppRule, decision: Decision, pass: PolicyEnginePassState, now: Long) {
         val info = BlockOverlay.Info(
             pkg = fg,
             label = appLabel(fg, rule.label),
             icon = appIcon(fg),
             rule = rule,
             decision = decision,
-            pass = PolicyEngine.passState(rule, decision, profile.emergencyUsedToday(fg)),
+            pass = pass,
         )
-
         main.post {
             val view = overlay ?: createOverlay().also { overlay = it }
             if (fg == lastBlockedPkg && now - lastBlockAt < RE_SHOW_MS) {
@@ -201,7 +205,7 @@ class GuardService : Service() {
         context = this,
         checkPin = { pin ->
             val v = vault ?: PasswordVault(applicationContext).also { vault = it }
-            v.verifyPin(pin) || v.verifyAny(pin)
+            v.verifyPin(pin)
         },
         onPassGranted = { pkg ->
             profile.grantPass(pkg, FocusProfile.PASS_MINUTES)
@@ -247,7 +251,6 @@ class GuardService : Service() {
         private const val NOTIFICATION_ID = 42
         private const val POLL_MS = 1_200L
         private const val RE_SHOW_MS = 2_500L
-        const val ACTION_STOP = "com.multipass.lockscreen.STOP_GUARD"
 
         fun start(context: Context) {
             val intent = Intent(context, GuardService::class.java)
