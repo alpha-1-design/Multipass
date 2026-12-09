@@ -11,8 +11,8 @@ android {
         applicationId = "com.multipass.lockscreen"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
     }
 
     // Release signing is optional. When no keystore is present (local dev or
@@ -37,7 +37,7 @@ android {
                 keyAlias = System.getenv("KS_ALIAS")
                     ?: (project.findProperty("RELEASE_KEY_ALIAS") as String? ?: "multipass")
                 keyPassword = System.getenv("KS_KEY_PASSWORD")
-                    ?: (project.findProperty("RELEASE_KEY_PASSWORD") as String? ?: storePassword)
+                    ?: (project.findProperty("RELEASE_STORE_PASSWORD") as String? ?: storePassword)
             }
         }
     }

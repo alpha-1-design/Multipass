@@ -4,7 +4,7 @@ import com.multipass.lockscreen.data.AppRule
 import com.multipass.lockscreen.data.Tier
 import java.util.Calendar
 
-enum class BlockKind { SESSION, LIMIT, WINDOW, QUIET }
+enum class BlockKind { SESSION, LIMIT, WINDOW, QUIET, LOCKDOWN }
 
 /**
  * The answer for one app at one moment.

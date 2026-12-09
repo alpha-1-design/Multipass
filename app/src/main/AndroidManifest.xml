@@ -15,6 +15,9 @@
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
+    <!-- Focus videos play YouTube's official embed player. This is the only
+         network use in the whole app: no analytics, no accounts, no cloud. -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <queries>
         <intent>
@@ -41,6 +44,18 @@
             </intent-filter>
         </activity>
 
+        <!-- The reading room: never blocked by the guard (own package). -->
+        <activity
+            android:name=".ui.reader.ReaderActivity"
+            android:exported="false"
+            android:launchMode="singleTask" />
+
+        <!-- Productivity-only video shelf (YouTube's embed player). -->
+        <activity
+            android:name=".ui.video.FocusVideosActivity"
+            android:exported="false"
+            android:launchMode="singleTask" />
+
         <service
             android:name=".service.GuardService"
             android:exported="false"
@@ -55,6 +70,20 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Device admin, force-lock only: switches the screen off when a
+             lockdown starts. No wipe, no password policies. -->
+        <receiver
+            android:name=".admin.MultipassAdminReceiver"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
             </intent-filter>
         </receiver>
     </application>

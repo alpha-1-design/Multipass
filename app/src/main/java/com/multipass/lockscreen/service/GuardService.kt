@@ -18,9 +18,11 @@ import android.util.Log
 import com.multipass.lockscreen.MainActivity
 import com.multipass.lockscreen.data.AppRule
 import com.multipass.lockscreen.data.FocusProfile
+import com.multipass.lockscreen.data.LockdownStore
 import com.multipass.lockscreen.data.PasswordVault
 import com.multipass.lockscreen.data.RuleStore
 import com.multipass.lockscreen.data.Tier
+import com.multipass.lockscreen.policy.BlockKind
 import com.multipass.lockscreen.policy.Decision
 import com.multipass.lockscreen.policy.PassState
 import com.multipass.lockscreen.policy.PolicyEngine
@@ -40,6 +42,10 @@ import kotlinx.coroutines.launch
  * Android does not let an app stop another app from opening. We poll the usage
  * log, catch the app about one second after it opens, and cover it with an
  * overlay that takes all taps. Every consumer blocker works this way.
+ *
+ * During a lockdown there are no per-app rules at all: every app is covered,
+ * no passes and no escapes — the user ends a lockdown early only from inside
+ * MultiPass itself, behind the PIN gate and a hold-to-confirm.
  */
 class GuardService : Service() {
 
@@ -48,6 +54,7 @@ class GuardService : Service() {
 
     private lateinit var rules: RuleStore
     private lateinit var profile: FocusProfile
+    private lateinit var lockdown: LockdownStore
     private var overlay: BlockOverlay? = null
     private var vault: PasswordVault? = null
 
@@ -61,6 +68,7 @@ class GuardService : Service() {
         super.onCreate()
         rules = RuleStore(applicationContext)
         profile = FocusProfile(applicationContext)
+        lockdown = LockdownStore(applicationContext)
         startAsForeground()
     }
 
@@ -150,6 +158,38 @@ class GuardService : Service() {
 
         if (fg == null || fg == packageName || fg.startsWith("com.android.systemui")) {
             hide()
+            return
+        }
+
+        // A lockdown covers every app: no rules, no passes, no exits. The
+        // reading room and the focus videos live inside our own package, so
+        // they are reached from the overlay and stay open automatically.
+        if (lockdown.active) {
+            show(
+                fg = fg,
+                rule = AppRule(
+                    pkg = fg,
+                    label = appLabel(fg, fg),
+                    tier = Tier.OTHER,
+                    enabled = true,
+                    createdAt = 0L,
+                ),
+                decision = Decision(
+                    blocked = true,
+                    kind = BlockKind.LOCKDOWN,
+                    title = "Lockdown",
+                    detail = lockdown.reason.ifBlank {
+                        "The whole phone is resting. You set this on purpose."
+                    },
+                    nextOpenAt = lockdown.untilMillis,
+                ),
+                pass = PassState(
+                    canUsePassword = false,
+                    canUseEmergency = false,
+                    sessionWithNoExit = false,
+                ),
+                now = now,
+            )
             return
         }
 
