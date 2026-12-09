@@ -16,11 +16,13 @@ import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
 import com.multipass.lockscreen.MainActivity
+import com.multipass.lockscreen.data.AppRule
 import com.multipass.lockscreen.data.FocusProfile
 import com.multipass.lockscreen.data.PasswordVault
 import com.multipass.lockscreen.data.RuleStore
 import com.multipass.lockscreen.data.Tier
 import com.multipass.lockscreen.policy.Decision
+import com.multipass.lockscreen.policy.PassState
 import com.multipass.lockscreen.policy.PolicyEngine
 import com.multipass.lockscreen.ui.block.BlockOverlay
 import com.multipass.lockscreen.usage.UsageRepo
@@ -180,7 +182,14 @@ class GuardService : Service() {
         )
     }
 
-    private fun show(fg: String, rule: com.multipass.lockscreen.data.AppRule, decision: Decision, pass: PolicyEnginePassState, now: Long) {
+    /** Draws or refreshes the block overlay for one app. */
+    private fun show(
+        fg: String,
+        rule: AppRule,
+        decision: Decision,
+        pass: PassState,
+        now: Long,
+    ) {
         val info = BlockOverlay.Info(
             pkg = fg,
             label = appLabel(fg, rule.label),

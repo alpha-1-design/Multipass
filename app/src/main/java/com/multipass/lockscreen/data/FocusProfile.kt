@@ -107,32 +107,34 @@ class FocusProfile(context: Context) {
         JSONObject()
     }
 
-    // Local use counter (fill the gap before Usage Access updates)
+    // Local use counter (fills the gap before Usage Access updates).
+    // The JSON lives in memory and is flushed to preferences at most every
+    // WRITE_MS, so the 1.2 s guard tick does not rewrite the file constantly.
+    // If the process dies, at most WRITE_MS of local counting is lost — the
+    // official UsageStats numbers stay the primary source and are max()-ed
+    // against this one, so accuracy recovers immediately.
+    private var usageCache: JSONObject? = null
+    private var lastUsageWrite = 0L
+
     fun addForeground(pkg: String, deltaMs: Long) {
         if (deltaMs <= 0 || deltaMs > 60_000L) return
         val day = todayKey()
-        val all = try {
-            JSONObject(prefs.getString(KEY_USAGE, null) ?: "{}")
-        } catch (_: Exception) {
-            JSONObject()
-        }
+        val all = usageJson()
         val dayObj = all.optJSONObject(day) ?: JSONObject()
         dayObj.put(pkg, dayObj.optLong(pkg, 0L) + deltaMs)
         all.put(day, dayObj)
         // Keep only today and yesterday.
-        val keys = all.keys().asSequence().toList()
         val keep = setOf(day, dayBeforeKey())
-        keys.filterNot { it in keep }.forEach { all.remove(it) }
-        prefs.edit().putString(KEY_USAGE, all.toString()).apply()
+        all.keys().asSequence().toList().filterNot { it in keep }.forEach { all.remove(it) }
+        val now = System.currentTimeMillis()
+        if (now - lastUsageWrite >= WRITE_MS) {
+            prefs.edit().putString(KEY_USAGE, all.toString()).apply()
+            lastUsageWrite = now
+        }
     }
 
     fun localMinutes(pkg: String): Int {
-        val all = try {
-            JSONObject(prefs.getString(KEY_USAGE, null) ?: "{}")
-        } catch (_: Exception) {
-            return 0
-        }
-        val ms = all.optJSONObject(todayKey())?.optLong(pkg, 0L) ?: 0L
+        val ms = usageJson().optJSONObject(todayKey())?.optLong(pkg, 0L) ?: 0L
         return (ms / 60_000L).toInt()
     }
 
@@ -143,6 +145,17 @@ class FocusProfile(context: Context) {
 
     private fun dayBeforeKey(): String =
         DATE.format(Date(System.currentTimeMillis() - 86_400_000L))
+
+    private fun usageJson(): JSONObject {
+        usageCache?.let { return it }
+        val parsed = try {
+            JSONObject(prefs.getString(KEY_USAGE, null) ?: "{}")
+        } catch (_: Exception) {
+            JSONObject()
+        }
+        usageCache = parsed
+        return parsed
+    }
 
     companion object {
         const val PASS_MINUTES = 5
@@ -156,6 +169,7 @@ class FocusProfile(context: Context) {
         private const val KEY_PASSES = "passes"
         private const val KEY_EMERGENCY = "emergency"
         private const val KEY_USAGE = "local_usage"
+        private const val WRITE_MS = 30_000L
         private val DATE = SimpleDateFormat("yyyy-MM-dd", Locale.US)
     }
 }
