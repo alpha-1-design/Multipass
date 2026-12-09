@@ -1,4 +1,4 @@
-package com.multipass.lockscreen/service
+package com.multipass.lockscreen.service
 
 import android.app.Notification
 import android.app.NotificationChannel
