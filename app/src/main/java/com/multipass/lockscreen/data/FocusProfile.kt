@@ -1,0 +1,161 @@
+package com.multipass.lockscreen.data
+
+import android.content.Context
+import android.content.SharedPreferences
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/**
+ * Everything the guard needs at runtime: the on/off switch, the active focus
+ * session, short password passes, the once-a-day emergency log, and a local
+ * use-time counter that fills the gap while Usage Access catches up.
+ */
+class FocusProfile(context: Context) {
+
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences("multipass_focus", Context.MODE_PRIVATE)
+
+    /** True when onboarding is finished and the plan is committed. */
+    var onboardingDone: Boolean
+        get() = prefs.getBoolean(KEY_ONBOARDING, false)
+        set(v) = prefs.edit().putBoolean(KEY_ONBOARDING, v).apply()
+
+    /** Master switch for the foreground guard. */
+    var guardEnabled: Boolean
+        get() = prefs.getBoolean(KEY_GUARD, true)
+        set(v) = prefs.edit().putBoolean(KEY_GUARD, v).apply()
+
+    var ownerName: String
+        get() = prefs.getString(KEY_NAME, "") ?: ""
+        set(v) = prefs.edit().putString(KEY_NAME, v).apply()
+
+    /** Set once the user saw the whole plan and held the commit button. */
+    var committed: Boolean
+        get() = prefs.getBoolean(KEY_COMMITTED, false)
+        set(v) = prefs.edit().putBoolean(KEY_COMMITTED, v).apply()
+
+    // Focus session
+    fun startSession(apps: Set<String>, minutes: Int, label: String) {
+        val arr = JSONArray()
+        apps.forEach { arr.put(it) }
+        prefs.edit()
+            .putString(KEY_SESSION_APPS, arr.toString())
+            .putLong(KEY_SESSION_END, System.currentTimeMillis() + minutes * 60_000L)
+            .putString(KEY_SESSION_LABEL, label)
+            .apply()
+    }
+
+    fun endSession() {
+        prefs.edit()
+            .remove(KEY_SESSION_APPS).remove(KEY_SESSION_END).remove(KEY_SESSION_LABEL).apply()
+    }
+
+    fun sessionApps(): Set<String> {
+        val raw = prefs.getString(KEY_SESSION_APPS, null) ?: return emptySet()
+        return try {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map { arr.getString(it) }.toSet()
+        } catch (_: Exception) {
+            emptySet()
+        }
+    }
+
+    fun sessionEnd(): Long = prefs.getLong(KEY_SESSION_END, 0L)
+
+    fun sessionLabel(): String = prefs.getString(KEY_SESSION_LABEL, "") ?: ""
+
+    fun sessionActive(now: Long = System.currentTimeMillis()): Boolean =
+        sessionApps().isNotEmpty() && sessionEnd() > now
+
+    // Password pass
+    /** After the password, the app stays open until this moment. */
+    fun passUntil(pkg: String): Long = passMap().optLong(pkg, 0L)
+
+    fun grantPass(pkg: String, minutes: Int = PASS_MINUTES) {
+        val map = passMap()
+        map.put(pkg, System.currentTimeMillis() + minutes * 60_000L)
+        prefs.edit().putString(KEY_PASSES, map.toString()).apply()
+    }
+
+    fun clearPass(pkg: String) {
+        val map = passMap()
+        map.remove(pkg)
+        prefs.edit().putString(KEY_PASSES, map.toString()).apply()
+    }
+
+    private fun passMap(): JSONObject = try {
+        JSONObject(prefs.getString(KEY_PASSES, null) ?: "{}")
+    } catch (_: Exception) {
+        JSONObject()
+    }
+
+    // Emergency (one per app per day)
+    fun emergencyUsedToday(pkg: String): Boolean = emergencyMap().optString(pkg, "") == todayKey()
+
+    fun markEmergency(pkg: String) {
+        val map = emergencyMap()
+        map.put(pkg, todayKey())
+        prefs.edit().putString(KEY_EMERGENCY, map.toString()).apply()
+    }
+
+    private fun emergencyMap(): JSONObject = try {
+        JSONObject(prefs.getString(KEY_EMERGENCY, null) ?: "{}")
+    } catch (_: Exception) {
+        JSONObject()
+    }
+
+    // Local use counter (fill the gap before Usage Access updates)
+    fun addForeground(pkg: String, deltaMs: Long) {
+        if (deltaMs <= 0 || deltaMs > 60_000L) return
+        val day = todayKey()
+        val all = try {
+            JSONObject(prefs.getString(KEY_USAGE, null) ?: "{}")
+        } catch (_: Exception) {
+            JSONObject()
+        }
+        val dayObj = all.optJSONObject(day) ?: JSONObject()
+        dayObj.put(pkg, dayObj.optLong(pkg, 0L) + deltaMs)
+        all.put(day, dayObj)
+        // Keep only today and yesterday.
+        val keys = all.keys().asSequence().toList()
+        val keep = setOf(day, dayBeforeKey())
+        keys.filterNot { it in keep }.forEach { all.remove(it) }
+        prefs.edit().putString(KEY_USAGE, all.toString()).apply()
+    }
+
+    fun localMinutes(pkg: String): Int {
+        val all = try {
+            JSONObject(prefs.getString(KEY_USAGE, null) ?: "{}")
+        } catch (_: Exception) {
+            return 0
+        }
+        val ms = all.optJSONObject(todayKey())?.optLong(pkg, 0L) ?: 0L
+        return (ms / 60_000L).toInt()
+    }
+
+    /** Best known minutes for an app today: the larger of the two sources. */
+    fun usedMinutes(pkg: String, statMinutes: Int): Int = maxOf(statMinutes, localMinutes(pkg))
+
+    fun todayKey(): String = DATE.format(Date())
+
+    private fun dayBeforeKey(): String =
+        DATE.format(Date(System.currentTimeMillis() - 86_400_000L))
+
+    companion object {
+        const val PASS_MINUTES = 5
+        private const val KEY_ONBOARDING = "onboarding_done"
+        private const val KEY_GUARD = "guard_enabled"
+        private const val KEY_NAME = "owner_name"
+        private const val KEY_COMMITTED = "committed"
+        private const val KEY_SESSION_APPS = "session_apps"
+        private const val KEY_SESSION_END = "session_end"
+        private const val KEY_SESSION_LABEL = "session_label"
+        private const val KEY_PASSES = "passes"
+        private const val KEY_EMERGENCY = "emergency"
+        private const val KEY_USAGE = "local_usage"
+        private val DATE = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    }
+}
