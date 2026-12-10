@@ -5,6 +5,8 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -130,8 +131,6 @@ fun OnboardingFlow(profile: FocusProfile, rules: RuleStore, onDone: () -> Unit) 
             )
         }
     }
-
-    val accent = MaterialTheme.colorScheme.primary
 
     Box(
         Modifier
@@ -675,26 +674,72 @@ private fun PlanStep(rules: List<AppRule>, onBack: () -> Unit, onCommit: () -> U
         }
 
         LinearProgressIndicator(
-            progress = progress,
+            progress = { progress },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(8.dp)
                 .clip(RoundedCornerShape(50)),
         )
-        Button(
-            onClick = {},
+        HoldToCommit(
+            holding = holding,
+            onPress = { holding = true },
+            onRelease = { holding = false },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 10.dp, bottom = 8.dp)
-                .height(54.dp)
-                .pointerHold(onPress = { holding = true }, onRelease = { holding = false }),
-            shape = RoundedCornerShape(16.dp),
-        ) {
-            Text(if (holding) "Hold…" else "Hold to commit")
-        }
+                .padding(top = 10.dp, bottom = 8.dp),
+        )
         TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {
             Text("Go back")
         }
+    }
+}
+
+/**
+ * The contract button.
+ *
+ * This is deliberately NOT a Material Button. The Button's own click
+ * handler and a custom pointer handler used to fight over the first
+ * touch, and on some Compose versions the hold gesture lost silently —
+ * the user pressed and nothing happened. A plain Box that owns the whole
+ * gesture stream cannot lose that race: the first touch is taken with
+ * awaitFirstDown, held until every finger is up, and any mid-gesture
+ * cancellation resets the hold in the finally block.
+ */
+@Composable
+private fun HoldToCommit(
+    holding: Boolean,
+    onPress: () -> Unit,
+    onRelease: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .height(54.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.primary)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    onPress()
+                    try {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            if (event.changes.none { it.pressed }) break
+                            if (event.changes.any { it.isConsumed }) break
+                        }
+                    } finally {
+                        onRelease()
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            if (holding) "Keep holding…" else "Hold to commit",
+            color = MaterialTheme.colorScheme.onPrimary,
+            fontWeight = FontWeight.SemiBold,
+        )
     }
 }
 
@@ -764,18 +809,7 @@ private fun PinStep(onSave: (String) -> Unit, onSkip: () -> Unit) {
     }
 }
 
-/** Small modifier helpers to keep the steps short. */
+/** Small modifier helper to keep the steps short. */
 @Composable
 private fun Modifier.verticalScrollable(): Modifier =
     this.verticalScroll(rememberScrollState())
-
-private fun Modifier.pointerHold(onPress: () -> Unit, onRelease: () -> Unit): Modifier =
-    this.pointerInput(Unit) {
-        detectTapGestures(
-            onPress = {
-                onPress()
-                tryAwaitRelease()
-                onRelease()
-            }
-        )
-    }

@@ -22,6 +22,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,10 +31,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.multipass.lockscreen.data.FocusProfile
 import com.multipass.lockscreen.data.RuleStore
 import com.multipass.lockscreen.service.GuardService
 import com.multipass.lockscreen.ui.apps.AppsScreen
+import com.multipass.lockscreen.ui.common.PinGate
 import com.multipass.lockscreen.ui.home.HomeScreen
 import com.multipass.lockscreen.ui.onboarding.OnboardingFlow
 import com.multipass.lockscreen.ui.settings.SettingsScreen
@@ -43,6 +48,10 @@ import com.multipass.lockscreen.usage.UsageRepo
 /**
  * The whole app is three tabs plus a one-time setup:
  * Today, Apps, Settings. The real work happens in the guard service.
+ *
+ * The Apps and Settings tabs sit behind the PIN gate: they can turn the
+ * guard off, delete rules and change the PIN, so they are exactly what a
+ * moment of weakness would go for. Reading today's stats stays open.
  */
 class MainActivity : ComponentActivity() {
 
@@ -96,6 +105,18 @@ class MainActivity : ComponentActivity() {
             return
         }
 
+        // The protected tabs relock every time the app leaves the screen —
+        // an unlocked session must never survive being backgrounded.
+        var unlocked by remember { mutableStateOf(false) }
+        val lifecycleOwner = LocalLifecycleOwner.current
+        DisposableEffect(lifecycleOwner) {
+            val observer = LifecycleEventObserver { _, event ->
+                if (event == Lifecycle.Event.ON_PAUSE) unlocked = false
+            }
+            lifecycleOwner.lifecycle.addObserver(observer)
+            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+        }
+
         var tab by rememberSaveable { mutableStateOf(0) }
         Scaffold(
             bottomBar = {
@@ -124,8 +145,16 @@ class MainActivity : ComponentActivity() {
             Box(modifier = Modifier.padding(pad)) {
                 when (tab) {
                     0 -> HomeScreen(profile = profile, rules = rules, onGoApps = { tab = 1 })
-                    1 -> AppsScreen(profile = profile, rules = rules)
-                    else -> SettingsScreen(profile = profile, rules = rules)
+                    1 -> if (unlocked) {
+                        AppsScreen(profile = profile, rules = rules)
+                    } else {
+                        PinGate(title = "Apps and rules") { unlocked = true }
+                    }
+                    else -> if (unlocked) {
+                        SettingsScreen(profile = profile, rules = rules)
+                    } else {
+                        PinGate(title = "Settings") { unlocked = true }
+                    }
                 }
             }
         }

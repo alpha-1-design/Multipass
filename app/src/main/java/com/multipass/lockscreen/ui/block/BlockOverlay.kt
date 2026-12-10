@@ -1,6 +1,7 @@
 package com.multipass.lockscreen.ui.block
 
 import android.content.Context
+import android.content.Intent
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
@@ -24,6 +25,8 @@ import com.multipass.lockscreen.policy.BlockKind
 import com.multipass.lockscreen.policy.Decision
 import com.multipass.lockscreen.policy.PassState
 import com.multipass.lockscreen.policy.PolicyEngine
+import com.multipass.lockscreen.ui.reader.ReaderActivity
+import com.multipass.lockscreen.ui.video.FocusVideosActivity
 import com.multipass.lockscreen.util.AttemptThrottle
 
 /**
@@ -34,7 +37,9 @@ import com.multipass.lockscreen.util.AttemptThrottle
  * The overlay takes every tap, so the app under it cannot be used.
  *
  * The way out is the user's own escape PIN, entered on our keypad, so no
- * keyboard has to open inside the overlay.
+ * keyboard has to open inside the overlay. During a lockdown there is no
+ * keypad and no emergency pass — only the reading room and the focus
+ * videos, which are part of MultiPass itself.
  */
 class BlockOverlay(
     private val context: Context,
@@ -56,7 +61,8 @@ class BlockOverlay(
     private val windowManager =
         context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
-    private val throttle = AttemptThrottle()
+    // Persistent: wrong-PIN waits survive overlay recreation and reboots.
+    private val throttle = AttemptThrottle(context)
 
     private var root: FrameLayout? = null
     private var content: LinearLayout? = null
@@ -139,6 +145,11 @@ class BlockOverlay(
 
     // Content
     private fun bind(info: Info) {
+        if (info.decision.kind == BlockKind.LOCKDOWN) {
+            bindLockdown(info)
+            return
+        }
+
         val column = content ?: return
         val accent = accentFor(info.rule.tier)
         column.removeAllViews()
@@ -239,6 +250,91 @@ class BlockOverlay(
         column.addView(
             text("You can always go home.", 12f, "#4E4E60", Typeface.NORMAL, center = true),
             linearParams(top = dp(22f))
+        )
+        lastKeypad = null
+    }
+
+    /** The lockdown face of the overlay: no keypad, no passes, two better things to do. */
+    private fun bindLockdown(info: Info) {
+        val column = content ?: return
+        column.removeAllViews()
+
+        val iconBox = FrameLayout(context).apply {
+            setBackground(rounded(Color.parseColor("#1C1C28"), 22f))
+        }
+        val iconView = ImageView(context).apply {
+            setImageResource(android.R.drawable.ic_lock_lock)
+            setColorFilter(Color.parseColor("#F4F4F8"))
+            setPadding(dp(18f), dp(18f), dp(18f), dp(18f))
+        }
+        iconBox.addView(iconView, FrameLayout.LayoutParams(dp(72f), dp(72f)))
+        column.addView(iconBox, linearParams(dp(72f), dp(72f), top = dp(4f)))
+
+        column.addView(
+            text("Lockdown", 30f, "#F4F4F8", Typeface.BOLD),
+            linearParams(top = dp(18f))
+        )
+        column.addView(
+            text(
+                info.decision.detail,
+                15f, "#C9C9D6", Typeface.NORMAL, center = true
+            ),
+            linearParams(top = dp(10f))
+        )
+
+        countdown = text(
+            "", 14f, "#FFB020", Typeface.BOLD, center = true
+        ).also { column.addView(it, linearParams(top = dp(14f))) }
+        countdown?.text = countdownText(info)
+
+        column.addView(
+            text(
+                "Every app on the phone is covered. These two stay open:",
+                13f, "#7F7F93", Typeface.NORMAL, center = true
+            ),
+            linearParams(top = dp(24f))
+        )
+
+        val read = text(
+            "Read a book instead", 15f, "#7ED0FF", Typeface.BOLD
+        ).apply {
+            gravity = Gravity.CENTER
+            setBackground(rounded(Color.parseColor("#1A1A26"), 16f))
+            setPadding(dp(24f), dp(14f), dp(24f), dp(14f))
+            setOnClickListener {
+                context.startActivity(
+                    Intent(context, ReaderActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+        }
+        column.addView(read, linearParams(width = MATCH, top = dp(12f)))
+
+        val videos = text(
+            "Watch a focus video", 15f, "#5BC8AF", Typeface.BOLD
+        ).apply {
+            gravity = Gravity.CENTER
+            setBackground(rounded(Color.parseColor("#1A1A26"), 16f))
+            setPadding(dp(24f), dp(14f), dp(24f), dp(14f))
+            setOnClickListener {
+                context.startActivity(
+                    Intent(context, FocusVideosActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+            }
+        }
+        column.addView(videos, linearParams(width = MATCH, top = dp(10f)))
+
+        column.addView(
+            text(
+                "To end it early, open MultiPass. That is a decision, not a slip.",
+                12f, "#4E4E60", Typeface.NORMAL, center = true
+            ),
+            linearParams(top = dp(22f))
+        )
+        column.addView(
+            text("You can always go home.", 12f, "#4E4E60", Typeface.NORMAL, center = true),
+            linearParams(top = dp(6f))
         )
         lastKeypad = null
     }
@@ -370,6 +466,7 @@ class BlockOverlay(
             BlockKind.LIMIT -> "Back tomorrow"
             BlockKind.QUIET -> "Quiet hours end"
             BlockKind.WINDOW -> "Opens"
+            BlockKind.LOCKDOWN -> "Lockdown ends"
             null -> return ""
         }
         if (next == null) return head

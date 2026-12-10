@@ -4,7 +4,7 @@ import com.multipass.lockscreen.data.AppRule
 import com.multipass.lockscreen.data.Tier
 import java.util.Calendar
 
-enum class BlockKind { SESSION, LIMIT, WINDOW, QUIET }
+enum class BlockKind { SESSION, LIMIT, WINDOW, QUIET, LOCKDOWN }
 
 /**
  * The answer for one app at one moment.
@@ -105,7 +105,10 @@ object PolicyEngine {
                 kind = BlockKind.LIMIT,
                 title = "Time is up",
                 detail = "You used all ${rule.limitMin} minutes today.",
-                nextOpenAt = nextWindowStart(rule, nowMillis),
+                // With no window set, the day limit resets at midnight. The
+                // old code returned null here, so the block screen could only
+                // say "Back tomorrow" with no countdown at all.
+                nextOpenAt = nextWindowStart(rule, nowMillis) ?: startOfTomorrow(nowMillis),
                 usedMin = usedMin,
                 limitMin = rule.limitMin,
                 remainingMin = 0,
@@ -143,9 +146,7 @@ object PolicyEngine {
     /** Next moment the app opens again, or null when the window is not set. */
     fun nextWindowStart(rule: AppRule, nowMillis: Long = System.currentTimeMillis()): Long? {
         if (!rule.hasWindow) return null
-        val cal = Calendar.getInstance()
-        cal.timeInMillis = nowMillis
-        val target = java.util.Calendar.getInstance().apply {
+        val target = Calendar.getInstance().apply {
             timeInMillis = nowMillis
             set(Calendar.HOUR_OF_DAY, rule.windowStartMin / 60)
             set(Calendar.MINUTE, rule.windowStartMin % 60)
