@@ -101,8 +101,8 @@ private fun VideoApp() {
         ) {
             items(videos, key = { it.id }) { video ->
                 Card(
-                    Modifier.fillMaxWidth(),
                     onClick = { playing = video },
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.padding(14.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
