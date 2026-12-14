@@ -42,6 +42,11 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
+      # The decision engine has no Android dependencies. Run its tests before
+      # spending time assembling APKs, so a policy regression fails fast.
+      - name: Unit tests
+        run: ./gradlew --no-daemon testDebugUnitTest
+
       # Optional: only when the secret is set. Written to repo root; Gradle also
       # checks app/multipass-release.jks.
       - name: Decode release keystore (optional)

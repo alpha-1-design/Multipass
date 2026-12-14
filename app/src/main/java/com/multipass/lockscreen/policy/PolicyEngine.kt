@@ -4,7 +4,7 @@ import com.multipass.lockscreen.data.AppRule
 import com.multipass.lockscreen.data.Tier
 import java.util.Calendar
 
-enum class BlockKind { SESSION, LIMIT, WINDOW, QUIET, LOCKDOWN }
+enum class BlockKind { SESSION, LIMIT, WEEK, SCHEDULE, WINDOW, QUIET, LOCKDOWN }
 
 /**
  * The answer for one app at one moment.
@@ -38,10 +38,12 @@ object PolicyEngine {
      * Order matters:
      * 1. an active focus session wins over everything,
      * 2. an active pass (password) opens the app,
-     * 3. quiet hours block,
-     * 4. work hours open a work app,
-     * 5. daily allowance window,
-     * 6. daily allowance.
+     * 3. an unscheduled weekday blocks,
+     * 4. quiet hours block,
+     * 5. work hours open a work app,
+     * 6. daily allowance window,
+     * 7. daily allowance,
+     * 8. rolling seven-day budget.
      */
     fun evaluate(
         rule: AppRule,
@@ -50,6 +52,7 @@ object PolicyEngine {
         sessionApps: Set<String> = emptySet(),
         sessionEnd: Long = 0L,
         passUntil: Long = 0L,
+        weekUsedMin: Int = 0,
     ): Decision {
         if (!rule.enabled) return Decision()
         val minute = minuteOfDay(nowMillis)
@@ -68,6 +71,19 @@ object PolicyEngine {
         }
 
         if (passUntil > nowMillis) return Decision(usedMin = usedMin, limitMin = rule.limitMin)
+
+        if (!rule.allowsDay(nowMillis)) {
+            return Decision(
+                blocked = true,
+                kind = BlockKind.SCHEDULE,
+                title = "Not scheduled today",
+                detail = "This app is allowed on ${dayLabel(rule.days)}.",
+                nextOpenAt = nextScheduledDay(rule.days, nowMillis),
+                usedMin = usedMin,
+                limitMin = rule.limitMin,
+                remainingMin = 0,
+            )
+        }
 
         if (rule.insideQuiet(minute)) {
             return Decision(
@@ -111,6 +127,19 @@ object PolicyEngine {
                 nextOpenAt = nextWindowStart(rule, nowMillis) ?: startOfTomorrow(nowMillis),
                 usedMin = usedMin,
                 limitMin = rule.limitMin,
+                remainingMin = 0,
+            )
+        }
+
+        if (rule.weekLimitMin > 0 && weekUsedMin >= rule.weekLimitMin) {
+            return Decision(
+                blocked = true,
+                kind = BlockKind.WEEK,
+                title = "Weekly budget used",
+                detail = "You used all ${rule.weekLimitMin} minutes in the last seven days.",
+                nextOpenAt = null,
+                usedMin = weekUsedMin,
+                limitMin = rule.weekLimitMin,
                 remainingMin = 0,
             )
         }
@@ -169,6 +198,28 @@ object PolicyEngine {
         cal.set(Calendar.SECOND, 0)
         cal.set(Calendar.MILLISECOND, 0)
         return cal.timeInMillis
+    }
+
+    fun dayLabel(days: Int): String {
+        if (days == AppRule.ALL_DAYS) return "every day"
+        val names = arrayOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+        val picked = names.filterIndexed { index, _ -> days and (1 shl index) != 0 }
+        return if (picked.isEmpty()) "no days" else picked.joinToString(", ")
+    }
+
+    private fun nextScheduledDay(days: Int, nowMillis: Long): Long? {
+        if (days == 0) return null
+        val cal = Calendar.getInstance()
+        cal.timeInMillis = nowMillis
+        for (step in 1..7) {
+            cal.add(Calendar.DAY_OF_YEAR, 1)
+            cal.set(Calendar.HOUR_OF_DAY, 0)
+            cal.set(Calendar.MINUTE, 0)
+            cal.set(Calendar.SECOND, 0)
+            cal.set(Calendar.MILLISECOND, 0)
+            if (days and (1 shl AppRule.dayIndex(cal.timeInMillis)) != 0) return cal.timeInMillis
+        }
+        return null
     }
 
     fun clock(millis: Long): String {

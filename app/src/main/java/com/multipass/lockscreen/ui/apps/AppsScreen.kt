@@ -2,8 +2,13 @@ package com.multipass.lockscreen.ui.apps
 
 import android.app.TimePickerDialog
 import android.content.Context
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -34,11 +39,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.multipass.lockscreen.applock.loadLaunchableApps
@@ -48,10 +58,13 @@ import com.multipass.lockscreen.data.FocusProfile
 import com.multipass.lockscreen.data.RuleStore
 import com.multipass.lockscreen.data.Tier
 import com.multipass.lockscreen.policy.PolicyEngine
+import com.multipass.lockscreen.service.GuardService
 import com.multipass.lockscreen.ui.common.AppIcon
 import com.multipass.lockscreen.ui.common.TierChip
 import com.multipass.lockscreen.ui.common.fmtMin
 import com.multipass.lockscreen.usage.UsageRepo
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -111,6 +124,13 @@ fun AppsScreen(profile: FocusProfile, rules: RuleStore) {
         }
     }
 
+    val stack = entries
+        .filter { it.rule != null && it.rule.enabled }
+        .ifEmpty {
+            entries.filter { it.tier == Tier.BRUTAL || it.tier == Tier.HEAVY || it.usedMin > 0 }
+        }
+        .take(7)
+
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Text(
             "Apps",
@@ -124,6 +144,20 @@ fun AppsScreen(profile: FocusProfile, rules: RuleStore) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 10.dp),
         )
+
+        AppCarousel(stack, profile) { editing = it }
+
+        androidx.compose.material3.Button(
+            onClick = {
+                profile.startSession(stack.map { it.pkg }.toSet(), 25, "Stack focus")
+                GuardService.start(context)
+                reload++
+            },
+            enabled = stack.isNotEmpty(),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp),
+        ) {
+            Text("Lock this stack · 25 min")
+        }
 
         OutlinedTextField(
             value = query,
@@ -213,6 +247,136 @@ private fun filterLabel(filter: Filter): String = when (filter) {
     Filter.OPEN -> "Used today"
 }
 
+/**
+ * A depth stack of app rules. The front card owns the details; the cards
+ * behind it stay visible so several timers can be read without opening each
+ * editor. Motion is a spring to the nearest card, with release position
+ * projected from velocity — no fixed animation duration.
+ */
+@Composable
+private fun AppCarousel(
+    items: List<AppEntry>,
+    profile: FocusProfile,
+    onEdit: (AppEntry) -> Unit,
+) {
+    if (items.isEmpty()) return
+
+    val density = LocalDensity.current
+    val stride = with(density) { 262.dp.toPx() }
+    val scope = rememberCoroutineScope()
+    val offset = remember { Animatable(0f) }
+    val selected = remember { mutableStateOf(0) }
+    val cardSpring = spring<Float>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMediumLow,
+    )
+
+    LaunchedEffect(items.size, stride) {
+        selected.value = selected.value.coerceAtMost(items.lastIndex)
+        offset.snapTo(-selected.value * stride)
+    }
+
+    Text(
+        "Your stack",
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp, bottom = 6.dp),
+    )
+
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(190.dp)
+            .pointerInput(items.size, stride) {
+                detectHorizontalDragGestures(
+                    onDragStart = { offset.stop() },
+                    onDragEnd = { velocityX ->
+                        val projected = offset.value + velocityX * 0.16f
+                        val target = (-projected / stride).roundToInt()
+                            .coerceIn(0, items.lastIndex)
+                        selected.value = target
+                        scope.launch { offset.animateTo(-target * stride, cardSpring) }
+                    },
+                    onDragCancel = {
+                        scope.launch {
+                            offset.animateTo(-selected.value * stride, cardSpring)
+                        }
+                    },
+                ) { change, dragAmount ->
+                    change.consume()
+                    val min = -(items.lastIndex * stride)
+                    offset.snapTo((offset.value + dragAmount).coerceIn(min, 0f))
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        items.forEachIndexed { index, entry ->
+            val relative = index + offset.value / stride
+            val distance = abs(relative)
+            val scale = (1f - 0.11f * distance).coerceIn(0.72f, 1f)
+            val alpha = (1f - 0.26f * distance).coerceIn(0.22f, 1f)
+            val rule = entry.rule
+
+            Card(
+                Modifier
+                    .width(248.dp)
+                    .height(168.dp)
+                    .zIndex(10f - distance)
+                    .graphicsLayer(
+                        translationX = relative * stride,
+                        scaleX = scale,
+                        scaleY = scale,
+                        alpha = alpha,
+                    )
+                    .clickable {
+                        if (selected.value != index) {
+                            selected.value = index
+                            scope.launch { offset.animateTo(-index * stride, cardSpring) }
+                        } else {
+                            onEdit(entry)
+                        }
+                    },
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        AppIcon(entry.pkg, 40.dp)
+                        Column(Modifier.padding(start = 10.dp)) {
+                            Text(entry.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                line(entry, profile),
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Text(
+                        if ((rule?.limitMin ?: 0) > 0) "${rule!!.limitMin} min/day" else "Daily limit off",
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(top = 14.dp),
+                    )
+                    Text(
+                        buildString {
+                            if ((rule?.weekLimitMin ?: 0) > 0) {
+                                val week = rule!!.weekLimitMin
+                                append(if (week >= 60) "${week / 60}h/week" else "${week}m/week")
+                            }
+                            if (rule != null && rule.days != AppRule.ALL_DAYS) {
+                                if (isNotEmpty()) append(" · ")
+                                append(PolicyEngine.dayLabel(rule.days))
+                            }
+                            if (isEmpty()) append("Tap to set a timer")
+                        },
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
 private fun weight(tier: Tier, rule: AppRule?): Int = when {
     rule != null && rule.enabled -> 0
     tier == Tier.BRUTAL -> 1
@@ -235,6 +399,8 @@ private fun line(entry: AppEntry, profile: FocusProfile): String {
     }
     val parts = mutableListOf<String>()
     if (rule.limitMin > 0) parts += "${entry.usedMin.coerceAtMost(rule.limitMin)} of ${rule.limitMin} min"
+    if (rule.weekLimitMin > 0) parts += "${rule.weekLimitMin} min / week"
+    if (rule.days != AppRule.ALL_DAYS) parts += PolicyEngine.dayLabel(rule.days)
     if (rule.hasWindow) parts += "window ${PolicyEngine.clockMin(rule.windowStartMin)}-${PolicyEngine.clockMin(rule.windowEndMin)}"
     if (rule.hasQuiet) parts += "quiet ${PolicyEngine.clockMin(rule.quietStartMin)}-${PolicyEngine.clockMin(rule.quietEndMin)}"
     if (rule.workMode) parts += "work ${PolicyEngine.clockMin(rule.workStartMin)}-${PolicyEngine.clockMin(rule.workEndMin)}"
@@ -306,6 +472,30 @@ private fun Editor(
             selected = draft.limitMin,
             labelFor = { if (it == 0) "Off" else "$it min" },
         ) { draft = draft.copy(limitMin = it) }
+
+        Label("Weekly budget")
+        ChipRow(
+            options = listOf(0, 60, 120, 300, 600),
+            selected = draft.weekLimitMin,
+            labelFor = { if (it == 0) "Off" else if (it < 60) "$it min" else "${it / 60} h" },
+        ) { draft = draft.copy(weekLimitMin = it) }
+
+        Label("Allowed days")
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("M", "T", "W", "T", "F", "S", "S").forEachIndexed { index, name ->
+                val bit = 1 shl index
+                FilterChip(
+                    selected = draft.days and bit != 0,
+                    onClick = {
+                        draft = draft.copy(days = draft.days xor bit)
+                    },
+                    label = { Text(name) },
+                )
+            }
+        }
+        TextButton(onClick = { draft = draft.copy(days = AppRule.ALL_DAYS) }) {
+            Text("Every day")
+        }
 
         Label("When the allowance may be used")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

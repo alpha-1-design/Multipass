@@ -123,8 +123,10 @@ class FocusProfile(context: Context) {
         val dayObj = all.optJSONObject(day) ?: JSONObject()
         dayObj.put(pkg, dayObj.optLong(pkg, 0L) + deltaMs)
         all.put(day, dayObj)
-        // Keep only today and yesterday.
-        val keep = setOf(day, dayBeforeKey())
+        // Keep a rolling week so weekly budgets survive a restart.
+        val keep = (0 until USAGE_HISTORY_DAYS).map { offset ->
+            dateKey(System.currentTimeMillis() - offset * 86_400_000L)
+        }.toSet()
         all.keys().asSequence().toList().filterNot { it in keep }.forEach { all.remove(it) }
         val now = System.currentTimeMillis()
         if (now - lastUsageWrite >= WRITE_MS) {
@@ -141,10 +143,20 @@ class FocusProfile(context: Context) {
     /** Best known minutes for an app today: the larger of the two sources. */
     fun usedMinutes(pkg: String, statMinutes: Int): Int = maxOf(statMinutes, localMinutes(pkg))
 
-    fun todayKey(): String = DATE.format(Date())
+    /** Locally counted minutes over the rolling seven-day window. */
+    fun weekMinutes(pkg: String): Int {
+        val all = usageJson()
+        var ms = 0L
+        for (offset in 0 until USAGE_HISTORY_DAYS) {
+            val day = dateKey(System.currentTimeMillis() - offset * 86_400_000L)
+            ms += all.optJSONObject(day)?.optLong(pkg, 0L) ?: 0L
+        }
+        return (ms / 60_000L).toInt()
+    }
 
-    private fun dayBeforeKey(): String =
-        DATE.format(Date(System.currentTimeMillis() - 86_400_000L))
+    fun todayKey(): String = dateKey(System.currentTimeMillis())
+
+    private fun dateKey(millis: Long): String = DATE.format(Date(millis))
 
     private fun usageJson(): JSONObject {
         usageCache?.let { return it }
@@ -170,6 +182,7 @@ class FocusProfile(context: Context) {
         private const val KEY_EMERGENCY = "emergency"
         private const val KEY_USAGE = "local_usage"
         private const val WRITE_MS = 30_000L
+        private const val USAGE_HISTORY_DAYS = 7
         private val DATE = SimpleDateFormat("yyyy-MM-dd", Locale.US)
     }
 }

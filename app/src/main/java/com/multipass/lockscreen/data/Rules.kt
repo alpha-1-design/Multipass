@@ -4,11 +4,14 @@ import android.content.Context
 import android.content.SharedPreferences
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Calendar
 
 /**
  * One rule for one app.
  *
  * limitMin = 0 means no daily limit.
+ * weekLimitMin = 0 means no rolling seven-day budget.
+ * days is a weekday bitmask. ALL_DAYS means the rule repeats every day.
  * windowStartMin / windowEndMin = -1 means "all day". The window can wrap midnight.
  * quietStartMin / quietEndMin = -1 means no quiet hours.
  * workMode = allowed without limit inside workStartMin..workEndMin.
@@ -19,6 +22,8 @@ data class AppRule(
     val tier: Tier,
     val enabled: Boolean = true,
     val limitMin: Int = 0,
+    val weekLimitMin: Int = 0,
+    val days: Int = ALL_DAYS,
     val windowStartMin: Int = -1,
     val windowEndMin: Int = -1,
     val workMode: Boolean = false,
@@ -31,6 +36,13 @@ data class AppRule(
 ) {
     val hasWindow: Boolean get() = windowStartMin >= 0 && windowEndMin >= 0
     val hasQuiet: Boolean get() = quietStartMin >= 0 && quietEndMin >= 0
+
+    /** True when this rule is active on the weekday of [nowMillis]. */
+    fun allowsDay(nowMillis: Long): Boolean {
+        if (days == 0) return false
+        if (days == ALL_DAYS) return true
+        return days and (1 shl dayIndex(nowMillis)) != 0
+    }
 
     /** True when [minuteOfDay] falls inside the daily allowance window. */
     fun insideWindow(minuteOfDay: Int): Boolean =
@@ -47,12 +59,36 @@ data class AppRule(
     fun toJson(): JSONObject = JSONObject()
         .put("pkg", pkg).put("label", label).put("tier", tier.name)
         .put("enabled", enabled).put("limit", limitMin)
+        .put("weekLimit", weekLimitMin).put("days", days)
         .put("ws", windowStartMin).put("we", windowEndMin)
         .put("work", workMode).put("workS", workStartMin).put("workE", workEndMin)
         .put("qs", quietStartMin).put("qe", quietEndMin)
         .put("reason", reason).put("created", createdAt)
 
     companion object {
+        const val MON = 1
+        const val TUE = 2
+        const val WED = 4
+        const val THU = 8
+        const val FRI = 16
+        const val SAT = 32
+        const val SUN = 64
+        const val ALL_DAYS = 0x7F
+
+        fun dayIndex(nowMillis: Long): Int {
+            val cal = Calendar.getInstance()
+            cal.timeInMillis = nowMillis
+            return when (cal.get(Calendar.DAY_OF_WEEK)) {
+                Calendar.MONDAY -> 0
+                Calendar.TUESDAY -> 1
+                Calendar.WEDNESDAY -> 2
+                Calendar.THURSDAY -> 3
+                Calendar.FRIDAY -> 4
+                Calendar.SATURDAY -> 5
+                else -> 6
+            }
+        }
+
         fun fromJson(o: JSONObject): AppRule = AppRule(
             pkg = o.getString("pkg"),
             label = o.optString("label", o.getString("pkg")),
@@ -60,6 +96,8 @@ data class AppRule(
                 .getOrDefault(Tier.OTHER),
             enabled = o.optBoolean("enabled", true),
             limitMin = o.optInt("limit", 0),
+            weekLimitMin = o.optInt("weekLimit", 0),
+            days = o.optInt("days", ALL_DAYS),
             windowStartMin = o.optInt("ws", -1),
             windowEndMin = o.optInt("we", -1),
             workMode = o.optBoolean("work", false),

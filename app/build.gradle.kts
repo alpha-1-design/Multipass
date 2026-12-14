@@ -105,4 +105,8 @@ dependencies {
     implementation("androidx.fragment:fragment-ktx:1.8.2")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
+
+    // Pure JVM tests: PolicyEngine and the time-window helpers have no
+    // Android dependencies, so they run on the CI runner without an emulator.
+    testImplementation("junit:junit:4.13.2")
 }

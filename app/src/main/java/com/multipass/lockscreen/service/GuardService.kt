@@ -110,14 +110,22 @@ class GuardService : Service() {
             .setOngoing(true)
             .build()
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        // The OS can refuse a foreground start (background restrictions,
+        // revoked permissions, OEM battery managers). A bare exception here
+        // crashes the process and the guard silently disappears.
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "foreground start refused", t)
+            stopSelf()
         }
     }
 
@@ -149,7 +157,7 @@ class GuardService : Service() {
         }
 
         val now = System.currentTimeMillis()
-        val fg = UsageRepo.foregroundPackage(this)
+        val fg = UsageRepo.foregroundPackage(this, lastPkg)
 
         val previous = lastPkg
         if (previous != null) profile.addForeground(previous, now - lastTick)
@@ -200,6 +208,10 @@ class GuardService : Service() {
         }
 
         val used = profile.usedMinutes(fg, UsageRepo.minutesToday(this, fg))
+        val weekUsed = maxOf(
+            profile.weekMinutes(fg),
+            UsageRepo.minutesInLastDays(this, fg, 7),
+        )
         val decision = PolicyEngine.evaluate(
             rule = rule,
             usedMin = used,
@@ -207,6 +219,7 @@ class GuardService : Service() {
             sessionApps = profile.sessionApps(),
             sessionEnd = profile.sessionEnd(),
             passUntil = profile.passUntil(fg),
+            weekUsedMin = weekUsed,
         )
         if (!decision.blocked) {
             hide()

@@ -26,6 +26,7 @@ import com.multipass.lockscreen.policy.Decision
 import com.multipass.lockscreen.policy.PassState
 import com.multipass.lockscreen.policy.PolicyEngine
 import com.multipass.lockscreen.ui.reader.ReaderActivity
+import com.multipass.lockscreen.ui.theme.BlockPalette
 import com.multipass.lockscreen.ui.video.FocusVideosActivity
 import com.multipass.lockscreen.util.AttemptThrottle
 
@@ -103,7 +104,7 @@ class BlockOverlay(
     private fun addView(info: Info) {
         val view = FrameLayout(context)
         view.layoutParams = ViewGroup.LayoutParams(MATCH, MATCH)
-        view.setBackgroundColor(Color.parseColor("#0B0B10"))
+        view.setBackgroundColor(Color.parseColor(BlockPalette.BASE))
 
         val scroll = FrameLayout(context)
         view.addView(scroll)
@@ -155,7 +156,7 @@ class BlockOverlay(
         column.removeAllViews()
 
         val iconBox = FrameLayout(context).apply {
-            setBackground(rounded(Color.parseColor("#1C1C28"), 22f))
+            setBackground(rounded(Color.parseColor(BlockPalette.SURFACE), 22f))
         }
         val iconView = ImageView(context).apply {
             info.icon?.let { setImageDrawable(it) }
@@ -165,17 +166,17 @@ class BlockOverlay(
         column.addView(iconBox, linearParams(dp(72f), dp(72f), top = dp(4f)))
 
         column.addView(
-            text(info.label, 14f, "#9A9AAD", Typeface.NORMAL),
+            text(info.label, 14f, BlockPalette.TEXT_SECONDARY, Typeface.NORMAL),
             linearParams(top = dp(18f))
         )
 
         column.addView(
-            text(info.decision.title, 30f, "#F4F4F8", Typeface.BOLD),
+            text(info.decision.title, 30f, BlockPalette.TEXT, Typeface.BOLD),
             linearParams(top = dp(6f))
         )
 
         column.addView(
-            text(info.decision.detail, 15f, "#C9C9D6", Typeface.NORMAL, center = true),
+            text(info.decision.detail, 15f, BlockPalette.TEXT_SECONDARY, Typeface.NORMAL, center = true),
             linearParams(top = dp(10f))
         )
 
@@ -197,21 +198,23 @@ class BlockOverlay(
                 progress = used
                 progressTintList = ColorStateList.valueOf(Color.parseColor(accent))
                 progressBackgroundTintList =
-                    ColorStateList.valueOf(Color.parseColor("#262633"))
+                    ColorStateList.valueOf(Color.parseColor(BlockPalette.CARD))
                 minimumHeight = dp(8f)
             }
             column.addView(bar, linearParams(top = dp(26f), height = dp(8f)))
             column.addView(
                 text(
-                    "$used of ${info.decision.limitMin} min used today",
-                    13f, "#9A9AAD", Typeface.NORMAL
+                    "$used of ${info.decision.limitMin} min " +
+                        if (info.decision.kind == BlockKind.WEEK) "used in 7 days"
+                        else "used today",
+                    13f, BlockPalette.TEXT_SECONDARY, Typeface.NORMAL
                 ),
                 linearParams(top = dp(8f))
             )
         }
 
         countdown = text(
-            "", 13f, "#7F7F93", Typeface.NORMAL, center = true
+            "", 13f, BlockPalette.TEXT_MUTED, Typeface.NORMAL, center = true
         ).also { column.addView(it, linearParams(top = dp(6f))) }
         countdown?.text = countdownText(info)
 
@@ -219,7 +222,7 @@ class BlockOverlay(
             column.addView(
                 text(
                     "This app has no exit during a session. You set it that way.",
-                    13f, "#6E6E82", Typeface.NORMAL, center = true
+                    13f, BlockPalette.TEXT_FAINT, Typeface.NORMAL, center = true
                 ),
                 linearParams(top = dp(22f))
             )
@@ -228,7 +231,7 @@ class BlockOverlay(
                 "I need in", 15f, accent, Typeface.BOLD
             ).apply {
                 gravity = Gravity.CENTER
-                setBackground(rounded(Color.parseColor("#1A1A26"), 16f))
+                setBackground(rounded(Color.parseColor(BlockPalette.RAISED), 16f))
                 setPadding(dp(24f), dp(14f), dp(24f), dp(14f))
                 setOnClickListener { openKeypad(info) }
             }
@@ -237,7 +240,7 @@ class BlockOverlay(
             if (info.pass.canUseEmergency && info.decision.kind != BlockKind.SESSION) {
                 val once = text(
                     "Use today's emergency - 10 minutes, once only",
-                    13f, "#8E8EA3", Typeface.NORMAL
+                    13f, BlockPalette.TEXT_MUTED, Typeface.NORMAL
                 ).apply {
                     gravity = Gravity.CENTER
                     setPadding(dp(12f), dp(12f), dp(12f), dp(12f))
@@ -248,7 +251,7 @@ class BlockOverlay(
         }
 
         column.addView(
-            text("You can always go home.", 12f, "#4E4E60", Typeface.NORMAL, center = true),
+            text("You can always go home.", 12f, BlockPalette.TEXT_FAINT, Typeface.NORMAL, center = true),
             linearParams(top = dp(22f))
         )
         lastKeypad = null
@@ -260,46 +263,46 @@ class BlockOverlay(
         column.removeAllViews()
 
         val iconBox = FrameLayout(context).apply {
-            setBackground(rounded(Color.parseColor("#1C1C28"), 22f))
+            setBackground(rounded(Color.parseColor(BlockPalette.SURFACE), 22f))
         }
         val iconView = ImageView(context).apply {
             setImageResource(android.R.drawable.ic_lock_lock)
-            setColorFilter(Color.parseColor("#F4F4F8"))
+            setColorFilter(Color.parseColor(BlockPalette.TEXT))
             setPadding(dp(18f), dp(18f), dp(18f), dp(18f))
         }
         iconBox.addView(iconView, FrameLayout.LayoutParams(dp(72f), dp(72f)))
         column.addView(iconBox, linearParams(dp(72f), dp(72f), top = dp(4f)))
 
         column.addView(
-            text("Lockdown", 30f, "#F4F4F8", Typeface.BOLD),
+            text("Lockdown", 30f, BlockPalette.TEXT, Typeface.BOLD),
             linearParams(top = dp(18f))
         )
         column.addView(
             text(
                 info.decision.detail,
-                15f, "#C9C9D6", Typeface.NORMAL, center = true
+                15f, BlockPalette.TEXT_SECONDARY, Typeface.NORMAL, center = true
             ),
             linearParams(top = dp(10f))
         )
 
         countdown = text(
-            "", 14f, "#FFB020", Typeface.BOLD, center = true
+            "", 14f, BlockPalette.COUNTDOWN, Typeface.BOLD, center = true
         ).also { column.addView(it, linearParams(top = dp(14f))) }
         countdown?.text = countdownText(info)
 
         column.addView(
             text(
                 "Every app on the phone is covered. These two stay open:",
-                13f, "#7F7F93", Typeface.NORMAL, center = true
+                13f, BlockPalette.TEXT_MUTED, Typeface.NORMAL, center = true
             ),
             linearParams(top = dp(24f))
         )
 
         val read = text(
-            "Read a book instead", 15f, "#7ED0FF", Typeface.BOLD
+            "Read a book instead", 15f, BlockPalette.ESSENTIAL, Typeface.BOLD
         ).apply {
             gravity = Gravity.CENTER
-            setBackground(rounded(Color.parseColor("#1A1A26"), 16f))
+            setBackground(rounded(Color.parseColor(BlockPalette.RAISED), 16f))
             setPadding(dp(24f), dp(14f), dp(24f), dp(14f))
             setOnClickListener {
                 context.startActivity(
@@ -311,10 +314,10 @@ class BlockOverlay(
         column.addView(read, linearParams(width = MATCH, top = dp(12f)))
 
         val videos = text(
-            "Watch a focus video", 15f, "#5BC8AF", Typeface.BOLD
+            "Watch a focus video", 15f, BlockPalette.MESSAGING, Typeface.BOLD
         ).apply {
             gravity = Gravity.CENTER
-            setBackground(rounded(Color.parseColor("#1A1A26"), 16f))
+            setBackground(rounded(Color.parseColor(BlockPalette.RAISED), 16f))
             setPadding(dp(24f), dp(14f), dp(24f), dp(14f))
             setOnClickListener {
                 context.startActivity(
@@ -328,12 +331,12 @@ class BlockOverlay(
         column.addView(
             text(
                 "To end it early, open MultiPass. That is a decision, not a slip.",
-                12f, "#4E4E60", Typeface.NORMAL, center = true
+                12f, BlockPalette.TEXT_FAINT, Typeface.NORMAL, center = true
             ),
             linearParams(top = dp(22f))
         )
         column.addView(
-            text("You can always go home.", 12f, "#4E4E60", Typeface.NORMAL, center = true),
+            text("You can always go home.", 12f, BlockPalette.TEXT_FAINT, Typeface.NORMAL, center = true),
             linearParams(top = dp(6f))
         )
         lastKeypad = null
@@ -346,17 +349,17 @@ class BlockOverlay(
         val keypad = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setBackground(rounded(Color.parseColor("#14141F"), 24f))
+            setBackground(rounded(Color.parseColor(BlockPalette.KEYPAD), 24f))
             setPadding(dp(18f), dp(18f), dp(18f), dp(18f))
         }
 
         val entry = StringBuilder()
-        val dots = text("", 22f, "#F4F4F8", Typeface.BOLD).apply {
+        val dots = text("", 22f, BlockPalette.TEXT, Typeface.BOLD).apply {
             gravity = Gravity.CENTER
             letterSpacing = 0.4f
         }
         val hint = text(
-            "Enter your escape PIN", 13f, "#8E8EA3", Typeface.NORMAL, center = true
+            "Enter your escape PIN, then OK", 13f, BlockPalette.TEXT_MUTED, Typeface.NORMAL, center = true
         )
         keypad.addView(dots, linearParams(height = dp(34f)))
         keypad.addView(hint, linearParams(top = dp(4f), bottom = dp(10f)))
@@ -405,11 +408,11 @@ class BlockOverlay(
                 val keyView = text(
                     key,
                     if (isAction) 15f else 22f,
-                    if (key == "OK") accent else "#EDEDF4",
+                    if (key == "OK") accent else BlockPalette.TEXT,
                     if (isAction) Typeface.BOLD else Typeface.NORMAL
                 ).apply {
                     gravity = Gravity.CENTER
-                    setBackground(rounded(Color.parseColor("#1C1C28"), 18f))
+                    setBackground(rounded(Color.parseColor(BlockPalette.SURFACE), 18f))
                     setOnClickListener {
                         when (key) {
                             "⌫" -> if (entry.isNotEmpty()) {
@@ -421,8 +424,11 @@ class BlockOverlay(
                                     hint.text =
                                         "Too many tries. Wait ${throttle.remainingSeconds} s."
                                 } else if (entry.length < 8) {
+                                    // Submit only on OK. Auto-submitting at six digits
+                                    // made 7- and 8-digit PINs impossible to enter: the
+                                    // sixth digit failed and cleared the entry, locking
+                                    // the user out of every blocked app.
                                     entry.append(key); refresh()
-                                    if (entry.length >= 6) submit()
                                 }
                             }
                         }
@@ -435,7 +441,7 @@ class BlockOverlay(
         keypad.addView(grid)
 
         keypad.addView(
-            text("Not you? Go home.", 12f, "#5A5A6E", Typeface.NORMAL).apply {
+            text("Not you? Go home.", 12f, BlockPalette.TEXT_FAINT, Typeface.NORMAL).apply {
                 setPadding(dp(8f), dp(12f), dp(8f), dp(4f))
                 setOnClickListener { onClose() }
             },
@@ -464,6 +470,8 @@ class BlockOverlay(
         val head = when (info.decision.kind) {
             BlockKind.SESSION -> "Session ends"
             BlockKind.LIMIT -> "Back tomorrow"
+            BlockKind.WEEK -> "Weekly budget used"
+            BlockKind.SCHEDULE -> "Next allowed day"
             BlockKind.QUIET -> "Quiet hours end"
             BlockKind.WINDOW -> "Opens"
             BlockKind.LOCKDOWN -> "Lockdown ends"
@@ -482,11 +490,11 @@ class BlockOverlay(
 
     // Small view helpers
     private fun accentFor(tier: Tier): String = when (tier) {
-        Tier.BRUTAL -> "#FF5C7A"
-        Tier.HEAVY -> "#FFB020"
-        Tier.MESSAGING -> "#5BC8AF"
-        Tier.ESSENTIAL -> "#7ED0FF"
-        Tier.OTHER -> "#9B8CFF"
+        Tier.BRUTAL -> BlockPalette.BRUTAL
+        Tier.HEAVY -> BlockPalette.HEAVY
+        Tier.MESSAGING -> BlockPalette.MESSAGING
+        Tier.ESSENTIAL -> BlockPalette.ESSENTIAL
+        Tier.OTHER -> BlockPalette.OTHER
     }
 
     private fun text(
@@ -503,6 +511,8 @@ class BlockOverlay(
         gravity = if (center) Gravity.CENTER else Gravity.START
         includeFontPadding = false
         letterSpacing = 0.01f
+        // Countdowns and clock times must not jitter as digits change.
+        fontFeatureSettings = "tnum"
     }
 
     private fun rounded(color: Int, radiusDp: Float): GradientDrawable =
