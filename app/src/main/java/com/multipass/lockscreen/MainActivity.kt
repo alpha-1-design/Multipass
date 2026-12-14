@@ -35,6 +35,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.multipass.lockscreen.data.FocusProfile
+import com.multipass.lockscreen.data.GoalStore
 import com.multipass.lockscreen.data.RuleStore
 import com.multipass.lockscreen.service.GuardService
 import com.multipass.lockscreen.ui.apps.AppsScreen
@@ -57,11 +58,13 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var profile: FocusProfile
     private lateinit var rules: RuleStore
+    private lateinit var goals: GoalStore
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         profile = FocusProfile(applicationContext)
         rules = RuleStore(applicationContext)
+        goals = GoalStore(applicationContext)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
@@ -146,7 +149,7 @@ class MainActivity : ComponentActivity() {
                 when (tab) {
                     0 -> HomeScreen(profile = profile, rules = rules, onGoApps = { tab = 1 })
                     1 -> if (unlocked) {
-                        AppsScreen(profile = profile, rules = rules)
+                        AppsScreen(profile = profile, rules = rules, goals = goals)
                     } else {
                         PinGate(title = "Apps and rules") { unlocked = true }
                     }

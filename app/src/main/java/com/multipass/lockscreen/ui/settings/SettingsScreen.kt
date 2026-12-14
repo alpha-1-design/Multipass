@@ -1,10 +1,13 @@
 package com.multipass.lockscreen.ui.settings
 
 import android.app.admin.DevicePolicyManager
+import android.app.role.RoleManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.net.VpnService
+import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -47,7 +50,9 @@ import com.multipass.lockscreen.data.LockdownStore
 import com.multipass.lockscreen.data.PasswordVault
 import com.multipass.lockscreen.data.RuleStore
 import com.multipass.lockscreen.policy.PolicyEngine
+import com.multipass.lockscreen.service.FocusCallScreeningService
 import com.multipass.lockscreen.service.GuardService
+import com.multipass.lockscreen.service.WebFenceVpnService
 import com.multipass.lockscreen.ui.common.HoldToConfirm
 import com.multipass.lockscreen.ui.common.fmtRemaining
 import com.multipass.lockscreen.util.AttemptThrottle
@@ -70,6 +75,17 @@ fun SettingsScreen(profile: FocusProfile, rules: RuleStore) {
 
     val hasUsage = UsageRepo.hasAccess(context)
     val hasOverlay = Settings.canDrawOverlays(context)
+    val webFenceRunning = remember(reload) { WebFenceVpnService.isRunning(context) }
+    val roleManager = remember {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            context.getSystemService(RoleManager::class.java)
+        } else {
+            null
+        }
+    }
+    val callRoleHeld = remember(reload, roleManager) {
+        roleManager?.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) == true
+    }
     var showPin by remember { mutableStateOf(false) }
     val vault = remember { PasswordVault(app) }
     val hasPin = remember(reload) { vault.list().any { it.label.equals("PIN", true) } }
@@ -168,6 +184,84 @@ fun SettingsScreen(profile: FocusProfile, rules: RuleStore) {
                 )
             },
         )
+
+        Text("Boundaries", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Card {
+            Column(Modifier.padding(18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Web fence", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (webFenceRunning) "DNS is using a family filter."
+                            else "Points DNS at 1.1.1.3, which blocks known adult domains by category.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = webFenceRunning,
+                        onCheckedChange = { on ->
+                            if (on) {
+                                val consent = VpnService.prepare(context)
+                                if (consent != null) {
+                                    context.startActivity(consent)
+                                } else {
+                                    WebFenceVpnService.start(context)
+                                }
+                            } else {
+                                WebFenceVpnService.stop(context)
+                                profile.webFenceEnabled = false
+                            }
+                            reload++
+                        },
+                    )
+                }
+                Text(
+                    "Android Private DNS or in-app DoH can bypass this. Turn Private DNS off for the filter to stay in charge.",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+        }
+
+        Card {
+            Column(Modifier.padding(18.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Call shield", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Silences incoming calls during a focus session, or all the time when left on.",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = profile.callShieldEnabled,
+                        onCheckedChange = {
+                            profile.callShieldEnabled = it
+                            reload++
+                        },
+                    )
+                }
+                if (!callRoleHeld && roleManager != null) {
+                    Button(
+                        onClick = {
+                            roleManager.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING)
+                                ?.let { context.startActivity(it) }
+                        },
+                        modifier = Modifier.padding(top = 10.dp),
+                    ) { Text("Make MultiPass the call screening app") }
+                } else if (callRoleHeld) {
+                    Text(
+                        "Call screening is active. The caller still reaches the phone; only the ring is muted.",
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp),
+                    )
+                }
+            }
+        }
 
         Text("Escape PIN", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         Card {

@@ -55,7 +55,10 @@ import androidx.compose.ui.unit.sp
 import com.multipass.lockscreen.applock.loadLaunchableApps
 import com.multipass.lockscreen.data.AppRule
 import com.multipass.lockscreen.data.FocusCatalog
+import com.multipass.lockscreen.data.FocusGoal
 import com.multipass.lockscreen.data.FocusProfile
+import com.multipass.lockscreen.data.GoalPeriod
+import com.multipass.lockscreen.data.GoalStore
 import com.multipass.lockscreen.data.RuleStore
 import com.multipass.lockscreen.data.Tier
 import com.multipass.lockscreen.policy.PolicyEngine
@@ -83,7 +86,7 @@ enum class Filter { ALL, SUGGESTED, LIMITED, OPEN }
 /** Every app on the phone, with the limit editor. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AppsScreen(profile: FocusProfile, rules: RuleStore) {
+fun AppsScreen(profile: FocusProfile, rules: RuleStore, goals: GoalStore) {
     val context = LocalContext.current
     var reload by remember { mutableStateOf(0) }
     var query by remember { mutableStateOf("") }
@@ -95,7 +98,7 @@ fun AppsScreen(profile: FocusProfile, rules: RuleStore) {
         entries = withContext(Dispatchers.IO) {
             val usage = UsageRepo.minutesTodayAll(context)
             val current = rules.all().associateBy { it.pkg }
-            loadLaunchableApps(context)
+            val loaded = loadLaunchableApps(context)
                 .map { app ->
                     val category = try {
                         context.packageManager.getApplicationInfo(app.packageName, 0).category
@@ -112,6 +115,15 @@ fun AppsScreen(profile: FocusProfile, rules: RuleStore) {
                     )
                 }
                 .sortedWith(compareBy({ weight(it.tier, it.rule) }, { -it.usedMin }, { it.label.lowercase() }))
+            val now = System.currentTimeMillis()
+            loaded.forEach { entry ->
+                val week = maxOf(
+                    profile.weekMinutes(entry.pkg),
+                    UsageRepo.minutesInLastDays(context, entry.pkg, 7),
+                )
+                goals.sync(entry.pkg, entry.usedMin, week, now)
+            }
+            loaded
         }
     }
 
@@ -147,7 +159,7 @@ fun AppsScreen(profile: FocusProfile, rules: RuleStore) {
             modifier = Modifier.padding(bottom = 10.dp),
         )
 
-        AppCarousel(stack, profile) { editing = it }
+        AppCarousel(stack, profile, goals) { editing = it }
 
         androidx.compose.material3.Button(
             onClick = {
@@ -233,6 +245,7 @@ fun AppsScreen(profile: FocusProfile, rules: RuleStore) {
                 entry = editTarget,
                 profile = profile,
                 rules = rules,
+                goals = goals,
                 onSaved = {
                     editing = null
                     reload++
@@ -259,6 +272,7 @@ private fun filterLabel(filter: Filter): String = when (filter) {
 private fun AppCarousel(
     items: List<AppEntry>,
     profile: FocusProfile,
+    goals: GoalStore,
     onEdit: (AppEntry) -> Unit,
 ) {
     if (items.isEmpty()) return
@@ -381,6 +395,17 @@ private fun AppCarousel(
                                 if (isNotEmpty()) append(" · ")
                                 append(PolicyEngine.dayLabel(rule.days))
                             }
+                            val goal = goals.get(entry.pkg)
+                            if (goal != null) {
+                                if (isNotEmpty()) append(" · ")
+                                append(
+                                    goals.progressText(
+                                        goal,
+                                        entry.usedMin,
+                                        profile.weekMinutes(entry.pkg),
+                                    )
+                                )
+                            }
                             if (isEmpty()) append("Tap to set a timer")
                         },
                         fontSize = 12.sp,
@@ -429,10 +454,12 @@ private fun Editor(
     entry: AppEntry,
     profile: FocusProfile,
     rules: RuleStore,
+    goals: GoalStore,
     onSaved: () -> Unit,
 ) {
     val context = LocalContext.current
     val isMessaging = entry.tier == Tier.MESSAGING
+    var goal by remember { mutableStateOf(goals.get(entry.pkg)) }
     var draft by remember {
         mutableStateOf(
             entry.rule ?: AppRule(
@@ -494,6 +521,55 @@ private fun Editor(
             selected = draft.weekLimitMin,
             labelFor = { if (it == 0) "Off" else if (it < 60) "$it min" else "${it / 60} h" },
         ) { draft = draft.copy(weekLimitMin = it) }
+
+        Label("Goal")
+        ChipRow(
+            options = listOf(0, 10, 30, 60, 120),
+            selected = goal?.targetMin ?: 0,
+            labelFor = { if (it == 0) "Off" else "$it min" },
+        ) { target ->
+            if (target <= 0) {
+                goals.remove(entry.pkg)
+                goal = null
+            } else {
+                val next = FocusGoal(
+                    pkg = entry.pkg,
+                    targetMin = target,
+                    period = goal?.period ?: GoalPeriod.DAILY,
+                    streak = goal?.streak ?: 0,
+                    lastMetKey = goal?.lastMetKey ?: "",
+                )
+                goals.upsert(next)
+                goal = next
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = goal?.period != GoalPeriod.WEEKLY,
+                onClick = {
+                    val current = goal ?: FocusGoal(entry.pkg, 30, GoalPeriod.DAILY)
+                    val next = current.copy(period = GoalPeriod.DAILY)
+                    goals.upsert(next)
+                    goal = next
+                },
+                label = { Text("Daily") },
+            )
+            FilterChip(
+                selected = goal?.period == GoalPeriod.WEEKLY,
+                onClick = {
+                    val current = goal ?: FocusGoal(entry.pkg, 30, GoalPeriod.WEEKLY)
+                    val next = current.copy(period = GoalPeriod.WEEKLY)
+                    goals.upsert(next)
+                    goal = next
+                },
+                label = { Text("Weekly") },
+            )
+        }
+        Text(
+            "A goal is a target, not a cage. Limits stop use; goals track what you want to do.",
+            fontSize = 11.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
 
         Label("Allowed days")
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {

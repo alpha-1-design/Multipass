@@ -28,6 +28,16 @@ class FocusProfile(context: Context) {
         get() = prefs.getBoolean(KEY_GUARD, true)
         set(v) = prefs.edit().putBoolean(KEY_GUARD, v).apply()
 
+    /** DNS-level adult filtering through a family resolver. */
+    var webFenceEnabled: Boolean
+        get() = prefs.getBoolean(KEY_WEB_FENCE, false)
+        set(v) = prefs.edit().putBoolean(KEY_WEB_FENCE, v).apply()
+
+    /** Silence incoming calls while a focus session or the shield is on. */
+    var callShieldEnabled: Boolean
+        get() = prefs.getBoolean(KEY_CALL_SHIELD, false)
+        set(v) = prefs.edit().putBoolean(KEY_CALL_SHIELD, v).apply()
+
     var ownerName: String
         get() = prefs.getString(KEY_NAME, "") ?: ""
         set(v) = prefs.edit().putString(KEY_NAME, v).apply()
@@ -173,6 +183,8 @@ class FocusProfile(context: Context) {
         const val PASS_MINUTES = 5
         private const val KEY_ONBOARDING = "onboarding_done"
         private const val KEY_GUARD = "guard_enabled"
+        private const val KEY_WEB_FENCE = "web_fence_enabled"
+        private const val KEY_CALL_SHIELD = "call_shield_enabled"
         private const val KEY_NAME = "owner_name"
         private const val KEY_COMMITTED = "committed"
         private const val KEY_SESSION_APPS = "session_apps"
