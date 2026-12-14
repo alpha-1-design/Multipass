@@ -2,6 +2,7 @@ package com.multipass.lockscreen.ui.apps
 
 import android.app.TimePickerDialog
 import android.content.Context
+import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -66,6 +67,7 @@ import com.multipass.lockscreen.usage.UsageRepo
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private data class AppEntry(
@@ -289,10 +291,19 @@ private fun AppCarousel(
             .fillMaxWidth()
             .height(190.dp)
             .pointerInput(items.size, stride) {
+                var lastDragPx = 0f
+                var lastDragAt = 0L
                 detectHorizontalDragGestures(
-                    onDragStart = { offset.stop() },
-                    onDragEnd = { velocityX ->
-                        val projected = offset.value + velocityX * 0.16f
+                    onDragStart = { _ ->
+                        scope.launch { offset.stop() }
+                        lastDragPx = 0f
+                        lastDragAt = SystemClock.uptimeMillis()
+                    },
+                    onDragEnd = {
+                        val elapsed = (SystemClock.uptimeMillis() - lastDragAt)
+                            .coerceAtLeast(1L)
+                        val velocity = lastDragPx * 1000f / elapsed
+                        val projected = offset.value + velocity * 0.16f
                         val target = (-projected / stride).roundToInt()
                             .coerceIn(0, items.lastIndex)
                         selected.value = target
@@ -305,8 +316,12 @@ private fun AppCarousel(
                     },
                 ) { change, dragAmount ->
                     change.consume()
+                    lastDragPx = dragAmount
+                    lastDragAt = SystemClock.uptimeMillis()
                     val min = -(items.lastIndex * stride)
-                    offset.snapTo((offset.value + dragAmount).coerceIn(min, 0f))
+                    scope.launch {
+                        offset.snapTo((offset.value + dragAmount).coerceIn(min, 0f))
+                    }
                 }
             },
         contentAlignment = Alignment.Center,
