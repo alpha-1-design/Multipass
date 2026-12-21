@@ -276,7 +276,9 @@ private fun SessionCard(profile: FocusProfile, rules: RuleStore, onChanged: () -
                 )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(top = 12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp),
                 ) {
                     listOf(15, 25, 45).forEach { minutes ->
                         FilledTonalButton(
@@ -292,6 +294,7 @@ private fun SessionCard(profile: FocusProfile, rules: RuleStore, onChanged: () -
                                 GuardService.start(context)
                                 onChanged()
                             },
+                            modifier = Modifier.weight(1f),
                         ) { Text("$minutes min") }
                     }
                 }
