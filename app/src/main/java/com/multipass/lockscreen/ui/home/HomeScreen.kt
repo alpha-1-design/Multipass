@@ -213,7 +213,7 @@ private fun HeroCard(used: Int, limit: Int, appCount: Int, onGoApps: () -> Unit)
                 )
             }
             LinearProgressIndicator(
-                progress = fraction,
+                progress = { fraction },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(10.dp)
@@ -355,7 +355,7 @@ private fun AppUsageRow(rule: AppRule, used: Int) {
                 )
                 if (rule.limitMin > 0) {
                     LinearProgressIndicator(
-                        progress = (used.toFloat() / rule.limitMin).coerceIn(0f, 1f),
+                        progress = { (used.toFloat() / rule.limitMin).coerceIn(0f, 1f) },
                         color = tierColor(rule.tier),
                         modifier = Modifier
                             .fillMaxWidth()

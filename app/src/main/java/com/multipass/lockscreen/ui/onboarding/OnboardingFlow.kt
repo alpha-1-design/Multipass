@@ -464,7 +464,6 @@ private fun QuestionStep(
     onNext: () -> Unit,
     onSkip: () -> Unit,
 ) {
-    val accent = tierColor(rule.tier)
     Column(
         Modifier
             .fillMaxSize()

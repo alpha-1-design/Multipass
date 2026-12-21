@@ -220,7 +220,7 @@ fun AppsScreen(profile: FocusProfile, rules: RuleStore, goals: GoalStore) {
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text(entry.label, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                             Text(
-                                line(entry, profile),
+                                line(entry),
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -243,7 +243,6 @@ fun AppsScreen(profile: FocusProfile, rules: RuleStore, goals: GoalStore) {
         ) {
             Editor(
                 entry = editTarget,
-                profile = profile,
                 rules = rules,
                 goals = goals,
                 onSaved = {
@@ -373,7 +372,7 @@ private fun AppCarousel(
                         Column(Modifier.padding(start = 10.dp)) {
                             Text(entry.label, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                             Text(
-                                line(entry, profile),
+                                line(entry),
                                 fontSize = 11.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -426,7 +425,7 @@ private fun weight(tier: Tier, rule: AppRule?): Int = when {
     else -> 5
 }
 
-private fun line(entry: AppEntry, profile: FocusProfile): String {
+private fun line(entry: AppEntry): String {
     val rule = entry.rule
     if (rule == null) {
         return when (entry.tier) {
@@ -452,7 +451,6 @@ private fun line(entry: AppEntry, profile: FocusProfile): String {
 @Composable
 private fun Editor(
     entry: AppEntry,
-    profile: FocusProfile,
     rules: RuleStore,
     goals: GoalStore,
     onSaved: () -> Unit,
