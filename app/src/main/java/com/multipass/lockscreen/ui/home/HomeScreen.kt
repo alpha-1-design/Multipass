@@ -59,6 +59,7 @@ import com.multipass.lockscreen.service.GuardService
 import com.multipass.lockscreen.ui.common.AppIcon
 import com.multipass.lockscreen.ui.common.TierChip
 import com.multipass.lockscreen.ui.common.fmtMin
+import com.multipass.lockscreen.widget.WidgetUpdater
 import com.multipass.lockscreen.ui.common.tierColor
 import com.multipass.lockscreen.usage.UsageRepo
 import kotlinx.coroutines.delay
@@ -264,6 +265,7 @@ private fun SessionCard(profile: FocusProfile, rules: RuleStore, onChanged: () -
                     onClick = {
                         profile.endSession()
                         onChanged()
+                        WidgetUpdater.updateAll(context)
                     },
                     modifier = Modifier.padding(top = 12.dp),
                 ) { Text("End session") }

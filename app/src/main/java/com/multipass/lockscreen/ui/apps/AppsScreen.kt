@@ -67,6 +67,7 @@ import com.multipass.lockscreen.service.GuardService
 import com.multipass.lockscreen.ui.common.AppIcon
 import com.multipass.lockscreen.ui.common.TierChip
 import com.multipass.lockscreen.ui.common.fmtMin
+import com.multipass.lockscreen.widget.WidgetUpdater
 import com.multipass.lockscreen.usage.UsageRepo
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -166,6 +167,7 @@ fun AppsScreen(profile: FocusProfile, rules: RuleStore, goals: GoalStore) {
             onClick = {
                 profile.startSession(stack.map { it.pkg }.toSet(), 25, "Stack focus")
                 GuardService.start(context)
+                WidgetUpdater.updateAll(context)
                 reload++
             },
             enabled = stack.isNotEmpty(),
@@ -253,6 +255,7 @@ fun AppsScreen(profile: FocusProfile, rules: RuleStore, goals: GoalStore) {
                 onSaved = {
                     editing = null
                     reload++
+                    WidgetUpdater.updateAll(context)
                 },
             )
         }

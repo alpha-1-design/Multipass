@@ -81,6 +81,10 @@ The `INTERNET` permission exists for this feature and nothing else. Videos strea
 
 Requires JDK 17 and Android SDK 34. The APK lands in `app/build/outputs/apk/debug/app-debug.apk`. The GitHub Actions workflow `.github/workflows/build-apk.yml` also builds debug and release APKs.
 
+## Home-screen widget
+
+Add the MultiPass widget to your home screen to see today's remaining time, any active focus countdown, and your top limited apps without opening the app. It refreshes every 15 minutes and immediately after a rule or session change. If usage access is off, the widget includes a button to grant it.
+
 ## Privacy
 
 Everything stays on the phone. No account, no analytics, no cloud. App names and use times come from Android's usage log. The PIN is stored as a salted SHA-256 hash in EncryptedSharedPreferences. The only network request the app can make is loading video playback inside the focus-video player.

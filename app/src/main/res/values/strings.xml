@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">MultiPass</string>
+    <string name="appwidget_name">MultiPass widget</string>
+    <string name="appwidget_description">Remaining time, focus countdown and top limited apps.</string>
 </resources>
