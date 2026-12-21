@@ -21,13 +21,16 @@ class FocusCallScreeningService : CallScreeningService() {
         }
 
         val profile = FocusProfile(applicationContext)
-        val shouldSilence = callDetails.callDirection == Call.Details.DIRECTION_INCOMING &&
-            (profile.sessionActive() || profile.callShieldEnabled)
+        val incoming = callDetails.callDirection == Call.Details.DIRECTION_INCOMING
+        // A focus session is a hard no-disturb window: block incoming calls.
+        // The separate call shield only silences, where the platform allows it.
+        val blockCalls = incoming && profile.sessionActive()
+        val silenceCalls = incoming && !blockCalls && profile.callShieldEnabled
 
         val response = CallResponse.Builder()
-            .setDisallowCall(false)
+            .setDisallowCall(blockCalls)
             .setRejectCall(false)
-            .setSilenceCall(shouldSilence)
+            .setSilenceCall(silenceCalls)
             .setSkipCallLog(false)
             .setSkipNotification(false)
             .build()

@@ -12,6 +12,7 @@ Current version: **1.1**.
 
 - **Daily limits** for endless feeds, video apps, chat apps, or anything else you choose.
 - **Time windows** so work apps stay open during work hours.
+- **Focus sessions** that also block incoming calls, so a 25-minute block isn't interrupted.
 - **Quiet hours** when nothing distracting gets through.
 - **A full-screen block** that quotes back the note you wrote for the rule.
 - **An emergency pass** — 10 minutes, once a day, per app. A focus session on an endless-feed app has no exit at all.

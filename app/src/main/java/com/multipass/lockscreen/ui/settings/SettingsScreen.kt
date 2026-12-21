@@ -261,7 +261,7 @@ fun SettingsScreen(profile: FocusProfile, rules: RuleStore) {
                     ) { Text("Make MultiPass the call screening app") }
                 } else if (callRoleHeld) {
                     Text(
-                        "Call screening is active. The caller still reaches the phone; only the ring is muted.",
+                        "Call screening is active. Focus sessions block incoming calls; the call shield silences the ring where the phone supports it.",
                         fontSize = 11.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 8.dp),
