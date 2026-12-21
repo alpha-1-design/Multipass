@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -27,7 +28,10 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -194,6 +198,8 @@ fun OnboardingFlow(profile: FocusProfile, rules: RuleStore, onDone: () -> Unit) 
                         QuestionStep(
                             rule = draft,
                             usedMin = picks.firstOrNull { it.pkg == pkg }?.usedMin ?: 0,
+                            index = questionIndex + 1,
+                            total = queue.size,
                             onChange = { drafts[pkg] = it },
                             onNext = {
                                 if (questionIndex + 1 >= queue.size) step = 4
@@ -242,6 +248,28 @@ private fun WelcomeStep(onNext: () -> Unit) {
             .padding(26.dp),
         verticalArrangement = Arrangement.Center,
     ) {
+        Box(
+            Modifier
+                .size(64.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primary,
+                            MaterialTheme.colorScheme.secondary,
+                        )
+                    )
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                Icons.Rounded.Shield,
+                contentDescription = null,
+                modifier = Modifier.size(30.dp),
+                tint = MaterialTheme.colorScheme.onPrimary,
+            )
+        }
+        Spacer(Modifier.height(14.dp))
         Text("MultiPass", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         Text(
             "Your time is\nyours.",
@@ -313,6 +341,16 @@ private fun AccessStep(
             fontSize = 15.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 10.dp),
+        )
+
+        Text(
+            if (hasUsage && hasOverlay) "Both permissions are on."
+            else "${if (hasUsage) 1 else 0} of 2 ready",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = if (hasUsage && hasOverlay) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 14.dp),
         )
 
         PermissionCard(
@@ -460,6 +498,8 @@ private fun PickStep(
 private fun QuestionStep(
     rule: AppRule,
     usedMin: Int,
+    index: Int,
+    total: Int,
     onChange: (AppRule) -> Unit,
     onNext: () -> Unit,
     onSkip: () -> Unit,
@@ -481,6 +521,27 @@ private fun QuestionStep(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
+
+        Row(
+            Modifier.fillMaxWidth().padding(top = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "App $index of $total",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.weight(1f))
+            LinearProgressIndicator(
+                progress = { index.toFloat() / total },
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(start = 12.dp)
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(50.dp)),
+            )
         }
 
         if (rule.tier == Tier.MESSAGING) {
@@ -638,7 +699,14 @@ private fun PlanStep(rules: List<AppRule>, onBack: () -> Unit, onCommit: () -> U
             "Read it once. Hold the button below. That is the contract.",
             fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 6.dp, bottom = 12.dp),
+            modifier = Modifier.padding(top = 6.dp, bottom = 4.dp),
+        )
+        Text(
+            "${rules.size} apps · ${fmtMin(rules.sumOf { it.limitMin })} of daily limits",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(bottom = 10.dp),
         )
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(rules, key = { it.pkg }) { rule ->
