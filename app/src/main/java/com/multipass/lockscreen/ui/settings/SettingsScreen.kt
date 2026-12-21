@@ -8,6 +8,8 @@ import android.content.Intent
 import android.net.Uri
 import android.net.VpnService
 import android.os.Build
+
+import androidx.annotation.RequiresApi
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -84,7 +86,11 @@ fun SettingsScreen(profile: FocusProfile, rules: RuleStore) {
         }
     }
     val callRoleHeld = remember(reload, roleManager) {
-        roleManager?.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) == true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            roleManager?.callScreeningHeld() == true
+        } else {
+            false
+        }
     }
     var showPin by remember { mutableStateOf(false) }
     val vault = remember { PasswordVault(app) }
@@ -247,8 +253,9 @@ fun SettingsScreen(profile: FocusProfile, rules: RuleStore) {
                 if (!callRoleHeld && roleManager != null) {
                     Button(
                         onClick = {
-                            roleManager.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING)
-                                ?.let { context.startActivity(it) }
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                roleManager.requestCallScreening()?.let { context.startActivity(it) }
+                            }
                         },
                         modifier = Modifier.padding(top = 10.dp),
                     ) { Text("Make MultiPass the call screening app") }
@@ -606,3 +613,12 @@ private fun PinDialog(
         },
     )
 }
+
+@RequiresApi(Build.VERSION_CODES.Q)
+private fun RoleManager.callScreeningHeld(): Boolean =
+    isRoleHeld(RoleManager.ROLE_CALL_SCREENING)
+
+@RequiresApi(Build.VERSION_CODES.Q)
+private fun RoleManager.requestCallScreening(): Intent? =
+    createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING)
+
