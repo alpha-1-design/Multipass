@@ -6,7 +6,7 @@ When a few rules are not enough, **Lockdown** covers the whole phone for a fixed
 
 MultiPass is local-first: no account, no analytics, no cloud. Everything stays on your phone.
 
-Current version: **1.1**.
+Current version: **1.2**.
 
 ## What it does
 

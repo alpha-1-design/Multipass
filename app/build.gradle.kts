@@ -11,8 +11,8 @@ android {
         applicationId = "com.multipass.lockscreen"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     // Release signing is optional. When no keystore is present (local dev or
